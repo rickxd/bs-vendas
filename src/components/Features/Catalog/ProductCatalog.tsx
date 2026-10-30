@@ -1,46 +1,59 @@
-import { ProductCard } from '@/components/Features/Catalog/ProductCard'
-
-interface Product {
-  id: string
-  name: string
-  price: number
-  image: string
-  imageAlt: string
-}
+import {
+  ProductCard,
+  type ProductCardProduct,
+} from '@/components/Features/Catalog/ProductCard'
 
 interface ProductCatalogProps {
-  products: Product[]
+  products: ProductCardProduct[]
+  onProductSelect?: (product: ProductCardProduct) => void
+  embedded?: boolean
+  disclaimer?: string
 }
 
-export function ProductCatalog({ products }: ProductCatalogProps) {
+export function ProductCatalog({
+  products,
+  onProductSelect,
+  embedded = false,
+  disclaimer,
+}: ProductCatalogProps) {
+  const productGrid = (
+    <>
+      <div className="product-grid">
+        {products.map((product, index) => (
+          <ProductCard
+            key={product.id}
+            product={product}
+            position={index + 1}
+            total={products.length}
+            onSelect={
+              onProductSelect ? () => onProductSelect(product) : undefined
+            }
+          />
+        ))}
+      </div>
+      {disclaimer && <p className="disclaimer">{disclaimer}</p>}
+    </>
+  )
+
+  if (embedded) return productGrid
+
   return (
-    <section id="produto" className="px-5 py-16 sm:px-8 sm:py-20 lg:px-12">
-      <div className="mx-auto max-w-7xl">
-        <div className="mb-10">
-          <p className="text-primary mb-2 text-sm font-bold tracking-widest uppercase">
-            Nossa coleção
-          </p>
-
-          <h2 className="text-3xl font-black tracking-tight sm:text-4xl">
-            Escolha sua camisa
-          </h2>
-
-          <p className="text-muted-foreground mt-3 max-w-xl">
-            Conheça nossos modelos e encontre aquele que combina com você.
-          </p>
+    <section id="produto" className="collection section-pad">
+      <div className="container">
+        <div className="section-heading">
+          <div>
+            <span className="section-index">
+              <i /> NOSSA COLEÇÃO
+            </span>
+            <h2>ESCOLHA SUA CAMISA</h2>
+          </div>
+          <div className="section-side">
+            <p>
+              Conheça nossos modelos e encontre aquele que combina com você.
+            </p>
+          </div>
         </div>
-
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {products.map((product) => (
-            <ProductCard
-              key={product.id}
-              name={product.name}
-              price={product.price}
-              image={product.image}
-              imageAlt={product.imageAlt}
-            />
-          ))}
-        </div>
+        {productGrid}
       </div>
     </section>
   )

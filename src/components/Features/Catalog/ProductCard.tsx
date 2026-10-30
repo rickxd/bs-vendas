@@ -1,48 +1,85 @@
-interface ProductCardProps {
+import { ArrowRight, ArrowUpRight } from 'lucide-react'
+
+export interface ProductCardProduct {
+  id: string
   name: string
   price: number
   image: string
   imageAlt: string
+  collectionLabel?: string
+  subtitle?: string
+  availabilityLabel?: string
+  priceLabel?: string
+  actionLabel?: string
+}
+
+interface ProductCardProps {
+  product: ProductCardProduct
+  position: number
+  total: number
+  onSelect?: () => void
 }
 
 export function ProductCard({
-  name,
-  price,
-  image,
-  imageAlt,
+  product,
+  position,
+  total,
+  onSelect,
 }: ProductCardProps) {
-  const formattedPrice = price.toLocaleString('pt-BR', {
-    style: 'currency',
-    currency: 'BRL',
-  })
+  const [wholePrice, decimalPrice] = product.price
+    .toLocaleString('pt-BR', { minimumFractionDigits: 2 })
+    .split(',')
 
   return (
-    <article className="border-border bg-card overflow-hidden rounded-2xl border transition-shadow hover:shadow-lg">
-      <div className="bg-secondary flex aspect-[4/5] items-center justify-center p-5">
-        <img
-          src={image}
-          alt={imageAlt}
-          loading="lazy"
-          className="h-full w-full object-contain"
-        />
+    <article className="product-card">
+      <div className="product-image">
+        <span className="product-number">
+          {String(position).padStart(2, '0')} <b>/</b>{' '}
+          {String(total).padStart(2, '0')}
+        </span>
+        {product.availabilityLabel && (
+          <span className="product-flag">{product.availabilityLabel}</span>
+        )}
+        <img src={product.image} alt={product.imageAlt} loading="lazy" />
+        {onSelect && (
+          <button
+            type="button"
+            className="image-link"
+            onClick={onSelect}
+            aria-label={`Ver detalhes de ${product.name}`}
+          >
+            <ArrowUpRight size={24} />
+          </button>
+        )}
       </div>
-
-      <div className="p-5">
-        <h3 className="text-lg font-bold">{name}</h3>
-
-        <p className="text-foreground mt-2 text-xl font-black">
-          {formattedPrice}
-        </p>
-
-        <button
-          type="button"
-          disabled
-          title="Funcionalidade ainda não disponível"
-          className="bg-primary text-primary-foreground mt-5 flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-full px-4 py-3 font-semibold opacity-80"
-        >
-          <span>Adicionar à sacola</span>
-        </button>
+      <div className="product-meta">
+        <div>
+          {product.collectionLabel && <span>{product.collectionLabel}</span>}
+          <h3>{product.name}</h3>
+          {product.subtitle && <p>{product.subtitle}</p>}
+        </div>
+        <div className="product-price">
+          {product.priceLabel && <small>{product.priceLabel}</small>}
+          <strong>
+            R$ {wholePrice}
+            <span>,{decimalPrice}</span>
+          </strong>
+        </div>
       </div>
+      <button
+        type="button"
+        className="product-details"
+        onClick={onSelect}
+        disabled={!onSelect}
+        aria-label={
+          onSelect
+            ? `${product.actionLabel ?? 'Ver detalhes'} de ${product.name}`
+            : `${product.name}: funcionalidade ainda não disponível`
+        }
+      >
+        {product.actionLabel ?? (onSelect ? 'VER DETALHES' : 'ADICIONAR À SACOLA')}
+        <ArrowRight size={19} />
+      </button>
     </article>
   )
 }
