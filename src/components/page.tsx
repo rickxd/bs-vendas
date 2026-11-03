@@ -1,30 +1,33 @@
 'use client'
 
-import { useEffect, useState } from 'react'
 import {
   ArrowUpRight,
   ChevronDown,
   Clock3,
-  Camera,
-  // Menu,
   Ruler,
   ShieldCheck,
   Truck,
-  X,
 } from 'lucide-react'
+import { useCallback, useState } from 'react'
+import { FaWhatsapp } from 'react-icons/fa'
+import model1 from '../assets/model1.jpeg'
+import model2 from '../assets/model2.jpeg'
+import { ProductCatalog } from './Features/Catalog/ProductCatalog'
+import {
+  ProductModal,
+  type ProductModalProduct,
+} from './Features/Catalog/ProductModal'
 import { LaunchHero } from './shared/LaunchHero'
 import { SectionHeading } from './shared/SectionHeading'
 import { SizeTable } from './shared/SizeTable'
-import { ProductCatalog } from './Features/Catalog/ProductCatalog'
-import model1 from '../assets/model1.jpeg'
-import model2 from '../assets/model2.jpeg'
 
-type Product = { id: string; title: string; image: string; description: string }
-const products: Product[] = [
+const products: ProductModalProduct[] = [
   {
     id: '1910',
     title: 'ALVINEGRO 1910',
     image: model1,
+    prices: { pix: 80, creditCard: 90 },
+    saleEnabled: true,
     description:
       'Tradição e atitude em cada detalhe. Uma leitura marcante do preto e branco na modelagem Elite.',
   },
@@ -32,6 +35,8 @@ const products: Product[] = [
     id: 'listrada',
     title: 'ALVINEGRO LISTRADA',
     image: model2,
+    prices: { pix: 80, creditCard: 90 },
+    saleEnabled: false,
     description:
       'O contraste clássico das listras e a paixão que não se explica, feita para vestir a sua identidade.',
   },
@@ -59,28 +64,15 @@ function Logo() {
   )
 }
 
-export default function Home() {
-  // const [menuOpen, setMenuOpen] = useState(false)
-  const [product, setProduct] = useState<Product | null>(null)
-  const [size, setSize] = useState('M')
+interface HomeProps {
+  onAddToCart: (product: ProductModalProduct, size: string) => void
+}
 
-  useEffect(() => {
-    if (!product) return
-    const previous = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    const close = (event: KeyboardEvent) =>
-      event.key === 'Escape' && setProduct(null)
-    document.addEventListener('keydown', close)
-    return () => {
-      document.body.style.overflow = previous
-      document.removeEventListener('keydown', close)
-    }
-  }, [product])
+export default function Home({ onAddToCart }: HomeProps) {
+  const [product, setProduct] = useState<ProductModalProduct | null>(null)
 
-  const openProduct = (item: Product) => {
-    setSize('M')
-    setProduct(item)
-  }
+  const openProduct = (item: ProductModalProduct) => setProduct(item)
+  const closeProduct = useCallback(() => setProduct(null), [])
 
   return (
     <main id="inicio">
@@ -150,13 +142,16 @@ export default function Home() {
             products={products.map((product, index) => ({
               id: product.id,
               name: product.title,
-              price: 80,
+              price: product.prices.pix,
               image: product.image,
               imageAlt: `Camiseta ${product.title}: frente e costas`,
               collectionLabel: `${String(index + 1).padStart(2, '0')} / COLEÇÃO ALVINEGRO`,
               subtitle: 'MODELO ELITE · P AO EXGG',
-              availabilityLabel: 'PRÉ-VENDA EM BREVE',
+              availabilityLabel: product.saleEnabled
+                ? 'DISPONÍVEL'
+                : 'PRÉ-VENDA EM BREVE',
               priceLabel: 'PREÇO DE LANÇAMENTO',
+              paymentLabel: 'À VISTA NO PIX',
               actionLabel: 'VER DETALHES',
             }))}
             onProductSelect={(selectedProduct) => {
@@ -165,7 +160,7 @@ export default function Home() {
               )
               if (product) openProduct(product)
             }}
-            disclaimer="* Produtos ainda não disponíveis para compra. A abertura da pré-venda será anunciada pelos nossos canais."
+            disclaimer="* Os produtos marcados como disponíveis podem ser adicionados à sacola. Nenhuma compra ou cobrança é realizada nesta prévia."
           />
         </div>
       </section>
@@ -357,20 +352,24 @@ export default function Home() {
       <section className="footer-cta">
         <div className="footer-cta-inner container">
           <div>
-            <span>ESSA HISTÓRIA ESTÁ SÓ COMEÇANDO.</span>
+            <span>SEU PROJETO, DO SEU JEITO.</span>
             <h2>
-              O PRÓXIMO DROP
+              PRODUTOS
               <br />
-              PODE SER O SEU.
+              PERSONALIZADOS.
             </h2>
+            <p>
+              Está procurando uniformes ou produtos personalizados? Fale com a
+              nossa equipe pelo WhatsApp.
+            </p>
           </div>
           <a
-            href="https://www.instagram.com/bryansportsoficial/"
+            href="https://wa.me/5500000000000"
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
             className="button button-dark"
           >
-            ACOMPANHE O LANÇAMENTO <Camera size={19} />
+            FALE PELO WHATSAPP <FaWhatsapp size={20} aria-hidden="true" />
           </a>
         </div>
       </section>
@@ -400,64 +399,15 @@ export default function Home() {
       </footer>
 
       {product && (
-        <div
-          className="modal-backdrop"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setProduct(null)
+        <ProductModal
+          product={product}
+          sizes={sizes.map(([size]) => size)}
+          onClose={closeProduct}
+          onPurchase={(size) => {
+            onAddToCart(product, size)
+            closeProduct()
           }}
-        >
-          <section
-            className="product-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-label={`Detalhes de ${product.title}`}
-          >
-            <button
-              className="modal-close"
-              type="button"
-              onClick={() => setProduct(null)}
-              aria-label="Fechar"
-            >
-              <X size={23} />
-            </button>
-            <div className="modal-photo">
-              <img src={product.image} alt={product.title} />
-            </div>
-            <div className="modal-copy">
-              <span className="section-index">
-                <i /> EDIÇÃO DE ESTREIA
-              </span>
-              <h2>{product.title}</h2>
-              <p>{product.description}</p>
-              <strong className="modal-price">R$ 80,00</strong>
-              <span className="modal-label">SELECIONE O TAMANHO</span>
-              <div className="modal-sizes">
-                {sizes.map((s) => (
-                  <button
-                    type="button"
-                    key={s[0]}
-                    className={size === s[0] ? 'active' : ''}
-                    aria-pressed={size === s[0]}
-                    onClick={() => setSize(s[0])}
-                  >
-                    {s[0]}
-                  </button>
-                ))}
-              </div>
-              <a
-                className="size-link"
-                href="#medidas"
-                onClick={() => setProduct(null)}
-              >
-                VER GUIA DE TAMANHOS <ArrowUpRight size={15} />
-              </a>
-              <div className="not-available">
-                <Clock3 size={18} /> PRÉ-VENDA AINDA NÃO ABERTA
-              </div>
-              <small>Nesta prévia, nenhum pagamento é solicitado.</small>
-            </div>
-          </section>
-        </div>
+        />
       )}
     </main>
   )

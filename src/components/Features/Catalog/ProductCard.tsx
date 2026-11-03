@@ -1,4 +1,5 @@
 import { ArrowRight, ArrowUpRight } from 'lucide-react'
+import { formatCurrency } from '../../../utils/currency'
 
 export interface ProductCardProduct {
   id: string
@@ -10,6 +11,7 @@ export interface ProductCardProduct {
   subtitle?: string
   availabilityLabel?: string
   priceLabel?: string
+  paymentLabel?: string
   actionLabel?: string
 }
 
@@ -26,8 +28,8 @@ export function ProductCard({
   total,
   onSelect,
 }: ProductCardProps) {
-  const [wholePrice, decimalPrice] = product.price
-    .toLocaleString('pt-BR', { minimumFractionDigits: 2 })
+  const [wholePrice, decimalPrice] = formatCurrency(product.price)
+    .replace(/^R\$\s*/u, '')
     .split(',')
 
   return (
@@ -64,6 +66,9 @@ export function ProductCard({
             R$ {wholePrice}
             <span>,{decimalPrice}</span>
           </strong>
+          {product.paymentLabel && (
+            <span className="product-payment-label">{product.paymentLabel}</span>
+          )}
         </div>
       </div>
       <button

@@ -1,13 +1,18 @@
-import { useState } from 'react'
 import { ArrowUpRight, Menu, X } from 'lucide-react'
+import { useState } from 'react'
+
+interface HeaderProps {
+  cartCount: number
+  onCartOpen: () => void
+}
 
 const navigation = [
-  { label: 'Início', href: '#inicio' },
-  { label: 'Produtos', href: '#produto' },
-  { label: 'Sobre o modelo', href: '#sobre' },
+  { label: 'Início', href: '/' },
+  { label: 'Produtos', href: '/#produto' },
+  { label: 'Sobre o modelo', href: '/#medidas' },
 ]
 
-export function Header() {
+export function Header({ cartCount, onCartOpen }: HeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false)
 
   return (
@@ -17,7 +22,7 @@ export function Header() {
         className="mx-auto flex h-18 max-w-7xl items-center justify-between px-5 sm:px-8 lg:px-12"
       >
         <a
-          href="#inicio"
+          href="/"
           className="shrink-0 text-lg font-black tracking-tight sm:text-xl"
           aria-label="Bryan Sports — início"
         >
@@ -37,9 +42,10 @@ export function Header() {
         </div>
 
         <div className="flex items-center gap-2">
-          <a
-            href="#produto"
-            aria-label="Sacola de compras — demonstração visual"
+          <button
+            type="button"
+            onClick={onCartOpen}
+            aria-label={`Abrir sacola${cartCount > 0 ? `, ${cartCount} ${cartCount === 1 ? 'item' : 'itens'}` : ''}`}
             title="Sacola de compras"
             className="border-border bg-card hover:border-primary hover:text-primary relative inline-flex size-10 items-center justify-center rounded-full border transition-colors"
           >
@@ -58,7 +64,12 @@ export function Header() {
               <path d="M5 8h14l1 13H4L5 8Z" />
               <path d="M9 8V6a3 3 0 0 1 6 0v2" />
             </svg>
-          </a>
+            {cartCount > 0 && (
+              <span className="cart-count" aria-hidden="true">
+                {cartCount}
+              </span>
+            )}
+          </button>
           <button
             type="button"
             onClick={() => setMenuOpen((open) => !open)}
@@ -74,7 +85,7 @@ export function Header() {
         <nav
           id="mobile-navigation"
           aria-label="Menu móvel"
-          className="border-border bg-background border-t px-5 py-3 md:hidden sm:px-8"
+          className="border-border bg-background border-t px-5 py-3 sm:px-8 md:hidden"
         >
           <div className="mx-auto flex max-w-7xl flex-col">
             {navigation.map((item) => (
