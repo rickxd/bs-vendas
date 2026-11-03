@@ -1,11 +1,13 @@
 import { ArrowLeft } from 'lucide-react'
 import { formatCurrency } from '../../../utils/currency'
 import { CartItemsTable } from './CartItemsTable'
+import { CheckoutCustomerOptions } from './CheckoutCustomerOptions'
 import {
   getCartTotal,
   type CartItem,
   type PaymentMethod,
 } from './cartTypes'
+import type { GuestCheckoutInfo } from './guestCheckoutTypes'
 import { PaymentMethodSelector } from './PaymentMethodSelector'
 
 interface CheckoutPageProps {
@@ -14,6 +16,8 @@ interface CheckoutPageProps {
   onPaymentMethodChange: (paymentMethod: PaymentMethod) => void
   onQuantityChange: (productId: string, size: string, change: number) => void
   onRemove: (productId: string, size: string) => void
+  guestInfo: GuestCheckoutInfo | null
+  onGuestContinue: (guestInfo: GuestCheckoutInfo) => boolean
   onBackToStore: () => void
 }
 
@@ -23,6 +27,8 @@ export function CheckoutPage({
   onPaymentMethodChange,
   onQuantityChange,
   onRemove,
+  guestInfo,
+  onGuestContinue,
   onBackToStore,
 }: CheckoutPageProps) {
   const total = getCartTotal(items, paymentMethod)
@@ -70,9 +76,13 @@ export function CheckoutPage({
                 <strong>{formatCurrency(total)}</strong>
               </div>
             </div>
+            <CheckoutCustomerOptions
+              guestInfo={guestInfo}
+              onGuestContinue={onGuestContinue}
+            />
             <p className="checkout-notice">
-              Esta é uma etapa de revisão. Nenhuma compra ou cobrança será
-              realizada nesta prévia.
+              Login/cadastro ainda não estão conectados. O checkout de visitante
+              segue para um pagamento demonstrativo, sem cobrança real.
             </p>
             <div className="checkout-actions">
               <button

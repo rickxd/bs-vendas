@@ -10,6 +10,8 @@ export function CartPageRoute() {
     changeQuantity,
     removeItem,
     updatePaymentMethod,
+    guestInfo,
+    saveGuestInfo,
   } = useCart()
   const navigate = useNavigate()
 
@@ -25,6 +27,12 @@ export function CartPageRoute() {
       onPaymentMethodChange={updatePaymentMethod}
       onQuantityChange={changeQuantity}
       onRemove={removeItem}
+      guestInfo={guestInfo}
+      onGuestContinue={(nextGuestInfo) => {
+        const saved = saveGuestInfo(nextGuestInfo)
+        if (saved) navigate('/pagamento')
+        return saved
+      }}
       onBackToStore={backToStore}
     />
   )

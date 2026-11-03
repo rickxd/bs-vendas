@@ -1,5 +1,9 @@
 import { createBrowserRouter } from 'react-router-dom'
 import { CartPageRoute } from './components/Features/Cart/CartPageRoute'
+import {
+  OrderConfirmationRoute,
+  PaymentPageRoute,
+} from './components/Features/Cart/PaymentPageRoute'
 import { RootLayout } from './components/Layout/RootLayout'
 import { StoreHomeRoute } from './components/Layout/StoreHomeRoute'
 
@@ -14,6 +18,14 @@ export const router = createBrowserRouter([
       {
         path: '/carrinho',
         element: <CartPageRoute />,
+      },
+      {
+        path: '/pagamento',
+        element: <PaymentPageRoute />,
+      },
+      {
+        path: '/pedido-confirmado',
+        element: <OrderConfirmationRoute />,
       },
     ],
   },

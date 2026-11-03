@@ -8,11 +8,17 @@ import {
 import type { ProductModalProduct } from '../Catalog/ProductModal'
 import type { CartItem, PaymentMethod } from './cartTypes'
 import { CartContext } from './cartContextInstance'
+import type { GuestCheckoutInfo } from './guestCheckoutTypes'
 
 const CART_STORAGE_KEY = 'bs-vendas:cart:v1'
 const CART_STORAGE_VERSION = 1
+const GUEST_CHECKOUT_STORAGE_KEY = 'bs-vendas:guest-checkout:v1'
+const GUEST_CHECKOUT_STORAGE_VERSION = 1
+const GUEST_CHECKOUT_TTL_MS = 24 * 60 * 60 * 1000
 const STORAGE_ERROR_MESSAGE =
   'Não foi possível salvar a sacola neste navegador. Os itens continuam disponíveis nesta sessão.'
+const GUEST_STORAGE_ERROR_MESSAGE =
+  'Não foi possível guardar os dados de entrega neste navegador. Tente novamente.'
 
 interface CartState {
   items: CartItem[]
@@ -23,9 +29,17 @@ interface StoredCart extends CartState {
   version: number
 }
 
+interface StoredGuestCheckout {
+  version: number
+  expiresAt: number
+  guestInfo: GuestCheckoutInfo
+}
+
 interface InitialCartState {
   cart: CartState
-  storageError: string | null
+  guestInfo: GuestCheckoutInfo | null
+  cartStorageError: string | null
+  guestStorageError: string | null
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -72,55 +86,113 @@ function isValidStoredCart(value: unknown): value is StoredCart {
   )
 }
 
+function isValidGuestInfo(value: unknown): value is GuestCheckoutInfo {
+  return (
+    isRecord(value) &&
+    typeof value.name === 'string' &&
+    value.name.trim().length >= 2 &&
+    typeof value.email === 'string' &&
+    value.email.includes('@') &&
+    typeof value.phone === 'string' &&
+    /^[0-9]{10,11}$/.test(value.phone) &&
+    typeof value.postalCode === 'string' &&
+    /^[0-9]{5}-?[0-9]{3}$/.test(value.postalCode) &&
+    typeof value.street === 'string' &&
+    value.street.trim().length > 0 &&
+    typeof value.addressNumber === 'string' &&
+    value.addressNumber.trim().length > 0 &&
+    typeof value.complement === 'string'
+  )
+}
+
 function emptyCart(): CartState {
   return { items: [], paymentMethod: 'pix' }
 }
 
-function invalidStorageState(message: string): InitialCartState {
-  return {
-    cart: emptyCart(),
-    storageError: message,
-  }
-}
-
 function readStoredCart(): InitialCartState {
-  let serialized: string | null
+  let cart = emptyCart()
+  let cartStorageError: string | null = null
+  let guestStorageError: string | null = null
 
   try {
-    serialized = window.localStorage.getItem(CART_STORAGE_KEY)
+    const serialized = window.localStorage.getItem(CART_STORAGE_KEY)
+    if (serialized !== null) {
+      let parsed: unknown
+      try {
+        parsed = JSON.parse(serialized)
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error
+        console.error('Os dados salvos da sacola não são um JSON válido.', error)
+        cartStorageError =
+          'Os dados salvos da sacola estão inválidos. Ao alterar a sacola, eles serão substituídos por dados válidos.'
+      }
+
+      if (isValidStoredCart(parsed)) {
+        cart = { items: parsed.items, paymentMethod: parsed.paymentMethod }
+      } else if (parsed !== undefined) {
+        console.error('Os dados salvos da sacola não correspondem ao formato atual.')
+        cartStorageError =
+          'Os dados salvos da sacola estão inválidos ou desatualizados. Ao alterar a sacola, eles serão substituídos por dados válidos.'
+      }
+    }
   } catch (error) {
     console.error('Falha ao acessar a sacola salva no navegador.', error)
-    return invalidStorageState(
-      'Não foi possível acessar a sacola salva neste navegador. Ela ficará vazia até que o armazenamento possa ser acessado.',
-    )
+    cartStorageError =
+      'Não foi possível acessar a sacola salva neste navegador. Ela ficará vazia até que o armazenamento possa ser acessado.'
   }
 
-  if (serialized === null) {
-    return { cart: emptyCart(), storageError: null }
-  }
-
-  let parsed: unknown
+  let guestInfo: GuestCheckoutInfo | null = null
   try {
-    parsed = JSON.parse(serialized)
+    const storedGuest = window.localStorage.getItem(
+      GUEST_CHECKOUT_STORAGE_KEY,
+    )
+    if (storedGuest !== null) {
+      let parsedGuest: unknown = undefined
+      try {
+        parsedGuest = JSON.parse(storedGuest)
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error
+        console.error('Os dados temporários de entrega não são um JSON válido.', error)
+        window.localStorage.removeItem(GUEST_CHECKOUT_STORAGE_KEY)
+        guestStorageError = GUEST_STORAGE_ERROR_MESSAGE
+      }
+
+      if (isRecord(parsedGuest)) {
+        if (
+          parsedGuest.version === GUEST_CHECKOUT_STORAGE_VERSION &&
+          typeof parsedGuest.expiresAt === 'number' &&
+          parsedGuest.expiresAt > Date.now() &&
+          isValidGuestInfo(parsedGuest.guestInfo)
+        ) {
+          guestInfo = parsedGuest.guestInfo
+        } else {
+          if (
+            parsedGuest.version !== GUEST_CHECKOUT_STORAGE_VERSION ||
+            typeof parsedGuest.expiresAt !== 'number' ||
+            !isValidGuestInfo(parsedGuest.guestInfo)
+          ) {
+            console.error('Os dados temporários de entrega estão inválidos ou desatualizados.')
+            guestStorageError = GUEST_STORAGE_ERROR_MESSAGE
+          }
+          window.localStorage.removeItem(GUEST_CHECKOUT_STORAGE_KEY)
+        }
+      } else if (parsedGuest !== undefined) {
+        console.error('Os dados temporários de entrega estão em formato inválido.')
+        window.localStorage.removeItem(GUEST_CHECKOUT_STORAGE_KEY)
+        guestStorageError = GUEST_STORAGE_ERROR_MESSAGE
+      }
+    }
   } catch (error) {
-    if (!(error instanceof SyntaxError)) throw error
-
-    console.error('Os dados salvos da sacola não são um JSON válido.', error)
-    return invalidStorageState(
-      'Os dados salvos da sacola estão inválidos. Ao alterar a sacola, eles serão substituídos por dados válidos.',
-    )
-  }
-
-  if (!isValidStoredCart(parsed)) {
-    console.error('Os dados salvos da sacola não correspondem ao formato atual.')
-    return invalidStorageState(
-      'Os dados salvos da sacola estão inválidos ou desatualizados. Ao alterar a sacola, eles serão substituídos por dados válidos.',
-    )
+    console.error('Falha ao carregar os dados temporários de entrega.', error)
+    guestStorageError =
+      'Não foi possível acessar os dados de entrega salvos neste navegador.'
   }
 
   return {
-    cart: { items: parsed.items, paymentMethod: parsed.paymentMethod },
-    storageError: null,
+    cart,
+    guestInfo,
+    cartStorageError,
+    guestStorageError,
   }
 }
 
@@ -131,7 +203,13 @@ interface CartProviderProps {
 export function CartProvider({ children }: CartProviderProps) {
   const [initialState] = useState(readStoredCart)
   const [cart, setCart] = useState(initialState.cart)
-  const [storageError, setStorageError] = useState(initialState.storageError)
+  const [guestInfo, setGuestInfo] = useState(initialState.guestInfo)
+  const [cartStorageError, setCartStorageError] = useState(
+    initialState.cartStorageError,
+  )
+  const [guestStorageError, setGuestStorageError] = useState(
+    initialState.guestStorageError,
+  )
   const cartRef = useRef(cart)
 
   const saveCart = useCallback((nextCart: CartState) => {
@@ -144,10 +222,10 @@ export function CartProvider({ children }: CartProviderProps) {
 
     try {
       window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(storedCart))
-      setStorageError(null)
+      setCartStorageError(null)
     } catch (error) {
       console.error('Falha ao salvar a sacola no navegador.', error)
-      setStorageError(STORAGE_ERROR_MESSAGE)
+      setCartStorageError(STORAGE_ERROR_MESSAGE)
     }
   }, [])
 
@@ -210,25 +288,78 @@ export function CartProvider({ children }: CartProviderProps) {
     [saveCart],
   )
 
+  const saveGuestInfo = useCallback((nextGuestInfo: GuestCheckoutInfo) => {
+    const storedGuest: StoredGuestCheckout = {
+      version: GUEST_CHECKOUT_STORAGE_VERSION,
+      expiresAt: Date.now() + GUEST_CHECKOUT_TTL_MS,
+      guestInfo: nextGuestInfo,
+    }
+
+    try {
+      window.localStorage.setItem(
+        GUEST_CHECKOUT_STORAGE_KEY,
+        JSON.stringify(storedGuest),
+      )
+      setGuestInfo(nextGuestInfo)
+      setGuestStorageError(null)
+      return true
+    } catch (error) {
+      console.error('Falha ao salvar os dados temporários de entrega.', error)
+      setGuestStorageError(GUEST_STORAGE_ERROR_MESSAGE)
+      return false
+    }
+  }, [])
+
+  const completeCheckout = useCallback(() => {
+    try {
+      window.localStorage.removeItem(CART_STORAGE_KEY)
+      setCartStorageError(null)
+    } catch (error) {
+      console.error('Falha ao remover a sacola salva após o pedido.', error)
+      setCartStorageError(
+        'O pedido foi simulado, mas não foi possível limpar os dados da sacola salvos neste navegador.',
+      )
+    }
+    try {
+      window.localStorage.removeItem(GUEST_CHECKOUT_STORAGE_KEY)
+      setGuestStorageError(null)
+    } catch (error) {
+      console.error('Falha ao remover os dados de entrega após o pedido.', error)
+      setGuestStorageError(
+        'O pedido foi simulado, mas não foi possível limpar os dados de entrega salvos neste navegador.',
+      )
+    }
+    cartRef.current = emptyCart()
+    setCart(emptyCart())
+    setGuestInfo(null)
+  }, [])
+
   const cartCount = cart.items.reduce((total, item) => total + item.quantity, 0)
+  const storageError = cartStorageError ?? guestStorageError
   const value = useMemo(
     () => ({
       ...cart,
+      guestInfo,
       cartCount,
       storageError,
       addItem,
       changeQuantity,
       removeItem,
       updatePaymentMethod,
+      saveGuestInfo,
+      completeCheckout,
     }),
     [
       cart,
+      guestInfo,
       cartCount,
       storageError,
       addItem,
       changeQuantity,
       removeItem,
       updatePaymentMethod,
+      saveGuestInfo,
+      completeCheckout,
     ],
   )
 
