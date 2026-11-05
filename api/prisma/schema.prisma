@@ -1,8 +1,3 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
-
 generator client {
   provider = "prisma-client"
   output   = "../generated/prisma"
@@ -10,4 +5,143 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+enum FulfillmentType {
+  DELIVERY
+  PICKUP
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  PAID
+  PROCESSING
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  PIX
+  CREDIT_CARD
+}
+
+enum PaymentStatus {
+  PENDING
+  APPROVED
+  DECLINED
+  CANCELLED
+  EXPIRED
+}
+
+enum PaymentProvider {
+  REDE
+}
+
+model ProductCategory {
+  id          String  @id @default(uuid()) @db.Uuid
+  name        String  @unique @db.VarChar(100)
+  description String? @db.Text
+  isActive    Boolean @default(true)
+
+  products Product[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model Product {
+  id         String @id @default(uuid()) @db.Uuid
+  categoryId String @db.Uuid
+
+  name            String   @db.VarChar(150)
+  description     String   @db.Text
+  pricePix        Decimal? @db.Decimal(10, 2)
+  priceCreditCard Decimal? @db.Decimal(10, 2)
+  imageUrl        String?  @db.Text
+  isActive        Boolean  @default(true)
+
+  category   ProductCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  orderItems OrderItem[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model Customer {
+  id    String @id @default(uuid()) @db.Uuid
+  name  String @db.VarChar(150)
+  email String @unique @db.VarChar(255)
+  phone String @db.VarChar(20)
+
+  orders Order[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model Order {
+  id         String  @id @default(uuid()) @db.Uuid
+  customerId String? @db.Uuid
+
+  customerName  String @db.VarChar(150)
+  customerEmail String @db.VarChar(255)
+  customerPhone String @db.VarChar(20)
+
+  fulfillmentType FulfillmentType
+  status          OrderStatus     @default(PENDING_PAYMENT)
+
+  subtotal     Decimal @db.Decimal(10, 2)
+  shippingCost Decimal @default(0) @db.Decimal(10, 2)
+  totalValue   Decimal @db.Decimal(10, 2)
+
+  deliveryZipCode      String? @db.VarChar(9)
+  deliveryStreet       String? @db.VarChar(150)
+  deliveryNumber       String? @db.VarChar(20)
+  deliveryComplement   String? @db.VarChar(100)
+  deliveryNeighborhood String? @db.VarChar(100)
+  deliveryCity         String? @db.VarChar(100)
+  deliveryState        String? @db.Char(2)
+
+  customer Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  items    OrderItem[]
+  payments Payment[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([customerId])
+  @@index([status])
+}
+
+model OrderItem {
+  id        String @id @default(uuid()) @db.Uuid
+  orderId   String @db.Uuid
+  productId String @db.Uuid
+
+  productName String  @db.VarChar(150)
+  quantity    Int
+  unitPrice   Decimal @db.Decimal(10, 2)
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+}
+
+model Payment {
+  id      String @id @default(uuid()) @db.Uuid
+  orderId String @db.Uuid
+
+  provider PaymentProvider @default(REDE)
+  method   PaymentMethod
+  status   PaymentStatus   @default(PENDING)
+
+  amount            Decimal @db.Decimal(10, 2)
+  transactionId     String? @db.VarChar(255)
+  providerReference String? @db.VarChar(255)
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([orderId])
 }
