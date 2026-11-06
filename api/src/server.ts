@@ -1,6 +1,7 @@
 import express from 'express'
 import cors from 'cors'
 import { prisma } from './lib/prisma.js'
+import categoryRoutes from './routes/category.routes.js'
 
 const app = express()
 const PORT = 3000
@@ -13,6 +14,8 @@ app.get('/', (req, res) => {
     message: 'API Bryan Sports funcionando!',
   })
 })
+
+app.use('/categories', categoryRoutes)
 
 app.get('/health/db', async (_req, res) => {
   try {
