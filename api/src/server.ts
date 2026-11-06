@@ -1,5 +1,6 @@
 import express from 'express'
 import cors from 'cors'
+import { prisma } from './lib/prisma.js'
 
 const app = express()
 const PORT = 3000
@@ -11,6 +12,26 @@ app.get('/', (req, res) => {
   res.json({
     message: 'API Bryan Sports funcionando!',
   })
+})
+
+app.get('/health/db', async (_req, res) => {
+  try {
+    await prisma.$queryRaw`SELECT 1`
+
+    res.json({
+      message: 'Conexão com o PostgreSQL funcionando!',
+    })
+  } catch (error) {
+    console.error('Erro ao conectar ao banco:', error)
+
+    res.status(500).json({
+      message: 'Não foi possível conectar ao banco de dados.',
+    })
+  }
+})
+
+app.listen(PORT, () => {
+  console.log(`Servidor rodando em http://localhost:${PORT}`)
 })
 
 app.listen(PORT, () => {

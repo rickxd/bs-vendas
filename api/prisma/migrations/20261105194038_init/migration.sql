@@ -135,3 +135,49 @@ ALTER TABLE "OrderItem" ADD CONSTRAINT "OrderItem_productId_fkey" FOREIGN KEY ("
 
 -- AddForeignKey
 ALTER TABLE "Payment" ADD CONSTRAINT "Payment_orderId_fkey" FOREIGN KEY ("orderId") REFERENCES "Order"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+
+-- AddCheckConstraint
+ALTER TABLE "Product"
+ADD CONSTRAINT "Product_prices_check"
+CHECK (
+    ("pricePix" IS NULL OR "pricePix" > 0)
+    AND
+    ("priceCreditCard" IS NULL OR "priceCreditCard" > 0)
+    AND
+    ("pricePix" IS NOT NULL OR "priceCreditCard" IS NOT NULL)
+);
+
+-- AddCheckConstraint
+ALTER TABLE "OrderItem"
+ADD CONSTRAINT "OrderItem_quantity_check"
+CHECK ("quantity" > 0);
+
+-- AddCheckConstraint
+ALTER TABLE "Order"
+ADD CONSTRAINT "Order_delivery_address_check"
+CHECK (
+    "fulfillmentType" <> 'DELIVERY'
+    OR (
+        "deliveryZipCode" IS NOT NULL
+        AND "deliveryStreet" IS NOT NULL
+        AND "deliveryNumber" IS NOT NULL
+        AND "deliveryNeighborhood" IS NOT NULL
+        AND "deliveryCity" IS NOT NULL
+        AND "deliveryState" IS NOT NULL
+    )
+);
+
+-- AddCheckConstraint
+ALTER TABLE "Order"
+ADD CONSTRAINT "Order_values_check"
+CHECK (
+    "subtotal" >= 0
+    AND "shippingCost" >= 0
+    AND "totalValue" >= 0
+);
+
+-- AddCheckConstraint
+ALTER TABLE "Payment"
+ADD CONSTRAINT "Payment_amount_check"
+CHECK ("amount" > 0);
