@@ -1,7 +1,9 @@
 import { Router } from 'express'
 import {
   getCategories,
+  getCategoryById,
   postCategory,
+  putCategory,
 } from '../controllers/category.controller.js'
 
 const categoryRoutes = Router()
@@ -11,6 +13,8 @@ const categoryRoutes = Router()
 // })
 
 categoryRoutes.get('/', getCategories)
+categoryRoutes.get('/:id', getCategoryById)
 categoryRoutes.post('/', postCategory)
+categoryRoutes.put('/:id', putCategory)
 
 export default categoryRoutes
