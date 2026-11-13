@@ -2,6 +2,7 @@ import cors from 'cors'
 import express from 'express'
 import { errorHandler } from './middlewares/error-handler.js'
 import categoryRoutes from './routes/category.routes.js'
+import productRoutes from './routes/product.routes.js'
 
 const app = express()
 const PORT = 3000
@@ -33,11 +34,9 @@ app.use('/categories', categoryRoutes)
 //   }
 // })
 
-app.use(errorHandler)
+app.use('/products', productRoutes)
 
-app.listen(PORT, () => {
-  console.log(`Servidor rodando em http://localhost:${PORT}`)
-})
+app.use(errorHandler)
 
 app.listen(PORT, () => {
   console.log(`Servidor rodando em http://localhost:${PORT}`)

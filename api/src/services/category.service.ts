@@ -98,3 +98,24 @@ export async function updateCategory(id: string, data: UpdateCategoryInput) {
     throw error
   }
 }
+
+export async function disableCategory(id: string) {
+  const category = await prisma.productCategory.findUnique({
+    where: { id },
+  })
+
+  if (!category) {
+    throw new AppError(404, 'Categoria não encontrada.')
+  }
+
+  if (!category.isActive) {
+    throw new AppError(409, 'Esta categoria já está desativada.')
+  }
+
+  return prisma.productCategory.update({
+    where: { id },
+    data: {
+      isActive: false,
+    },
+  })
+}

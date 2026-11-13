@@ -1,11 +1,12 @@
 import type { NextFunction, Request, Response } from 'express'
 import {
-  createCategorySchema,
   categoryIdSchema,
+  createCategorySchema,
   updateCategorySchema,
 } from '../schemas/category.schema.js'
 import {
   createCategory,
+  disableCategory,
   findAllCategories,
   findCategoryById,
   updateCategory,
@@ -92,6 +93,30 @@ export async function putCategory(
       idValidation.data.id,
       bodyValidation.data,
     )
+
+    res.json(category)
+  } catch (error) {
+    next(error)
+  }
+}
+
+export async function patchCategoryDisable(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const validation = categoryIdSchema.safeParse(req.params)
+
+    if (!validation.success) {
+      res.status(400).json({
+        message: 'ID inválido.',
+        errors: validation.error.flatten().fieldErrors,
+      })
+      return
+    }
+
+    const category = await disableCategory(validation.data.id)
 
     res.json(category)
   } catch (error) {

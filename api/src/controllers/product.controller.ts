@@ -1,0 +1,71 @@
+import type { NextFunction, Request, Response } from 'express'
+
+import {
+  createProduct,
+  findAllProducts,
+  findProductById,
+} from '../services/product.service.js'
+
+import { categoryIdSchema } from '../schemas/category.schema.js'
+import { createProductSchema } from '../schemas/product.schema.js'
+
+export async function getProducts(
+  _req: Request,
+  res: Response,
+  next: NextFunction,
+) {
+  try {
+    const products = await findAllProducts()
+    res.json(products)
+  } catch (error) {
+    next(error)
+  }
+}
+
+export async function getProductById(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
+  try {
+    const validation = categoryIdSchema.safeParse(req.params)
+
+    if (!validation.success) {
+      res.status(400).json({
+        message: 'ID do produto inválido.',
+        errors: validation.error.flatten().fieldErrors,
+      })
+      return
+    }
+
+    const product = await findProductById(validation.data.id)
+
+    res.json(product)
+  } catch (error) {
+    next(error)
+  }
+}
+
+export async function postProduct(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
+  try {
+    const validation = createProductSchema.safeParse(req.body)
+
+    if (!validation.success) {
+      res.status(400).json({
+        message: 'Dados do produto inválidos.',
+        errors: validation.error.flatten().fieldErrors,
+      })
+      return
+    }
+
+    const product = await createProduct(validation.data)
+
+    res.status(201).json(product)
+  } catch (error) {
+    next(error)
+  }
+}
