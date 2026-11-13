@@ -1,5 +1,8 @@
 import { prisma } from '../lib/prisma.js'
-import type { CreateProductInput } from '../schemas/product.schema.js'
+import type {
+  CreateProductInput,
+  UpdateProductInput,
+} from '../schemas/product.schema.js'
 import { AppError } from '../utils/app-error.js'
 
 export async function findAllProducts() {
@@ -54,6 +57,71 @@ export async function createProduct(data: CreateProductInput) {
       pricePix: data.pricePix,
       priceCreditCard: data.priceCreditCard,
       imageUrl: data.imageUrl,
+    },
+    include: {
+      category: true,
+    },
+  })
+}
+
+export async function updateProduct(id: string, data: UpdateProductInput) {
+  // Verifica se o produto existe.
+  await findProductById(id)
+
+  // Verifica se a categoria informada existe.
+  const category = await prisma.productCategory.findUnique({
+    where: {
+      id: data.categoryId,
+    },
+  })
+
+  if (!category) {
+    throw new AppError(404, 'Categoria não encontrada.')
+  }
+
+  if (!category.isActive) {
+    throw new AppError(
+      409,
+      'Não é possível associar o produto a uma categoria desativada.',
+    )
+  }
+
+  // Atualiza o produto.
+  return prisma.product.update({
+    where: {
+      id,
+    },
+    data: {
+      categoryId: data.categoryId,
+      name: data.name,
+      description: data.description,
+      pricePix: data.pricePix ?? null,
+      priceCreditCard: data.priceCreditCard ?? null,
+      imageUrl: data.imageUrl,
+    },
+    include: {
+      category: true,
+    },
+  })
+}
+
+export async function disableProduct(id: string) {
+  const product = await prisma.product.findUnique({
+    where: { id },
+  })
+
+  if (!product) {
+    throw new AppError(404, 'Produto não encontrado.')
+  }
+
+  if (!product.isActive) {
+    throw new AppError(409, 'Este produto já está desativado.')
+  }
+
+  return prisma.product.update({
+    where: { id },
+    data: {
+      isActive: false,
     },
     include: {
       category: true,
