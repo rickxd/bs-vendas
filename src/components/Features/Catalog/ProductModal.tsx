@@ -1,6 +1,7 @@
-import { useEffect, useId, useState } from 'react'
 import { ArrowUpRight, X } from 'lucide-react'
+import { useEffect, useId, useState } from 'react'
 import { formatCurrency } from '../../../utils/currency'
+import { getEffectivePrice } from '../Cart/cartTypes'
 import { ProductPurchaseButton } from './ProductPurchaseButton'
 
 export interface ProductModalProduct {
@@ -9,8 +10,8 @@ export interface ProductModalProduct {
   image: string
   description: string
   prices: {
-    pix: number
-    creditCard: number
+    pix: number | null
+    creditCard: number | null
   }
   saleEnabled: boolean
 }
@@ -18,18 +19,29 @@ export interface ProductModalProduct {
 interface ProductModalProps {
   product: ProductModalProduct
   sizes: string[]
+  eyebrow?: string
+  selectionLabel?: string
+  showSizeGuide?: boolean
   onClose: () => void
-  onPurchase?: (size: string) => void
+  onPurchase?: (selectedOption: string | null) => void
 }
 
 export function ProductModal({
   product,
   sizes,
+  eyebrow = 'EDIÇÃO DE ESTREIA',
+  selectionLabel = 'SELECIONE O TAMANHO',
+  showSizeGuide = true,
   onClose,
   onPurchase,
 }: ProductModalProps) {
+  const hasOptions = sizes.length > 0
+
   const titleId = useId()
-  const [selectedSize, setSelectedSize] = useState('M')
+  const [selectedSize, setSelectedSize] = useState<string | null>(() =>
+    sizes.includes('M') ? 'M' : (sizes[0] ?? null),
+  )
+
   useEffect(() => {
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
@@ -71,41 +83,59 @@ export function ProductModal({
         </div>
         <div className="modal-copy">
           <span className="section-index">
-            <i /> EDIÇÃO DE ESTREIA
+            <i /> {eyebrow}
           </span>
           <h2 id={titleId}>{product.title}</h2>
           <p>{product.description}</p>
-          <div className="modal-prices" aria-label="Preços por forma de pagamento">
+          <div
+            className="modal-prices"
+            aria-label="Preços por forma de pagamento"
+          >
             <div className="modal-price-option">
               <span>À VISTA NO PIX</span>
-              <strong>{formatCurrency(product.prices.pix)}</strong>
+              <strong>
+                {formatCurrency(getEffectivePrice(product.prices, 'pix'))}
+              </strong>
             </div>
             <div className="modal-price-option">
               <span>NO CARTÃO DE CRÉDITO</span>
-              <strong>{formatCurrency(product.prices.creditCard)}</strong>
+              <strong>
+                {formatCurrency(
+                  getEffectivePrice(product.prices, 'creditCard'),
+                )}
+              </strong>
             </div>
           </div>
-          <span className="modal-label">SELECIONE O TAMANHO</span>
-          <div className="modal-sizes">
-            {sizes.map((size) => (
-              <button
-                type="button"
-                key={size}
-                className={selectedSize === size ? 'active' : ''}
-                aria-pressed={selectedSize === size}
-                onClick={() => setSelectedSize(size)}
-              >
-                {size}
-              </button>
-            ))}
-          </div>
-          <a className="size-link" href="#medidas" onClick={onClose}>
-            VER GUIA DE TAMANHOS <ArrowUpRight size={15} />
-          </a>
+          {hasOptions && (
+            <>
+              <span className="modal-label">{selectionLabel}</span>
+
+              <div className="modal-sizes">
+                {sizes.map((size) => (
+                  <button
+                    type="button"
+                    key={size}
+                    className={selectedSize === size ? 'active' : ''}
+                    aria-pressed={selectedSize === size}
+                    onClick={() => setSelectedSize(size)}
+                  >
+                    {size}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+          {hasOptions && showSizeGuide && (
+            <a className="size-link" href="#medidas" onClick={onClose}>
+              VER GUIA DE TAMANHOS <ArrowUpRight size={15} />
+            </a>
+          )}
           <ProductPurchaseButton
             saleEnabled={product.saleEnabled}
             onPurchase={
-              onPurchase ? () => onPurchase(selectedSize) : undefined
+              onPurchase
+                ? () => onPurchase(hasOptions ? selectedSize : null)
+                : undefined
             }
           />
           <small>Nesta prévia, nenhum pagamento é solicitado.</small>

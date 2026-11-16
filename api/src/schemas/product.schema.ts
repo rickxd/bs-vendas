@@ -20,6 +20,8 @@ export const createProductSchema = z
     priceCreditCard: z.number().positive().max(99999999.99).optional(),
 
     imageUrl: z.url('A URL da imagem deve ser válida.').nullable().optional(),
+
+    options: z.array(z.string().trim().min(1).max(50)).default([]),
   })
   .refine(
     (data) => data.pricePix !== undefined || data.priceCreditCard !== undefined,
@@ -49,6 +51,8 @@ export const updateProductSchema = z
     priceCreditCard: z.number().positive().max(99999999.99).optional(),
 
     imageUrl: z.url('A URL da imagem deve ser válida.').nullable(),
+
+    options: z.array(z.string().trim().min(1).max(50)).default([]),
   })
   .refine(
     (data) => data.pricePix !== undefined || data.priceCreditCard !== undefined,

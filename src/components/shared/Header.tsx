@@ -8,7 +8,7 @@ interface HeaderProps {
 
 const navigation = [
   { label: 'Início', href: '/' },
-  { label: 'Produtos', href: '/#produto' },
+  { label: 'Produtos', href: '/catalogo' },
   { label: 'Sobre o modelo', href: '/#medidas' },
 ]
 

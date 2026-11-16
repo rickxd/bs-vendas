@@ -1,12 +1,8 @@
 import { ArrowLeft } from 'lucide-react'
 import { formatCurrency } from '../../../utils/currency'
 import { CartItemsTable } from './CartItemsTable'
+import { getCartTotal, type CartItem, type PaymentMethod } from './cartTypes'
 import { CheckoutCustomerOptions } from './CheckoutCustomerOptions'
-import {
-  getCartTotal,
-  type CartItem,
-  type PaymentMethod,
-} from './cartTypes'
 import type { GuestCheckoutInfo } from './guestCheckoutTypes'
 import { PaymentMethodSelector } from './PaymentMethodSelector'
 
@@ -14,8 +10,12 @@ interface CheckoutPageProps {
   items: CartItem[]
   paymentMethod: PaymentMethod
   onPaymentMethodChange: (paymentMethod: PaymentMethod) => void
-  onQuantityChange: (productId: string, size: string, change: number) => void
-  onRemove: (productId: string, size: string) => void
+  onQuantityChange: (
+    productId: string,
+    selectedOption: string | null,
+    change: number,
+  ) => void
+  onRemove: (productId: string, selectedOption: string | null) => void
   guestInfo: GuestCheckoutInfo | null
   onGuestContinue: (guestInfo: GuestCheckoutInfo) => boolean
   onBackToStore: () => void
@@ -36,11 +36,7 @@ export function CheckoutPage({
   return (
     <main className="checkout-page">
       <div className="checkout-container">
-        <button
-          type="button"
-          className="checkout-back"
-          onClick={onBackToStore}
-        >
+        <button type="button" className="checkout-back" onClick={onBackToStore}>
           <ArrowLeft size={17} /> VOLTAR À LOJA
         </button>
         <span className="section-index">

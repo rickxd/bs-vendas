@@ -1,9 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react'
 import { ArrowLeft, Copy } from 'lucide-react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { formatCurrency } from '../../../utils/currency'
-import { useCart } from './useCart'
 import { getCartTotal, getUnitPrice, type PaymentMethod } from './cartTypes'
+import { useCart } from './useCart'
 
 const TEST_SHIPPING_FEE = 20
 const PIX_TEST_CODE = 'PIX-TESTE-NAO-PAGAR-000000000000'
@@ -55,7 +55,10 @@ export function PaymentPageRoute() {
       await navigator.clipboard.writeText(PIX_TEST_CODE)
       setCopyNotice('Código demonstrativo copiado.')
     } catch (error) {
-      console.error('Não foi possível copiar o código Pix demonstrativo.', error)
+      console.error(
+        'Não foi possível copiar o código Pix demonstrativo.',
+        error,
+      )
       setCopyNotice(
         'Não foi possível copiar. Selecione o texto demonstrativo acima para copiá-lo manualmente.',
       )
@@ -88,7 +91,9 @@ export function PaymentPageRoute() {
             <div className="checkout-customer-panel payment-customer">
               <span className="checkout-panel-index">ENTREGA</span>
               <h2>{guestInfo.name}</h2>
-              <p>{guestInfo.email} · {guestInfo.phone}</p>
+              <p>
+                {guestInfo.email} · {guestInfo.phone}
+              </p>
               <p>
                 {guestInfo.street}, {guestInfo.addressNumber}
                 {guestInfo.complement ? `, ${guestInfo.complement}` : ''} — CEP{' '}
@@ -105,12 +110,17 @@ export function PaymentPageRoute() {
                   pagamentos reais.
                 </p>
                 <div className="pix-payment-content">
-                  <div className="pix-placeholder" aria-label="QR Code fictício">
+                  <div
+                    className="pix-placeholder"
+                    aria-label="QR Code fictício"
+                  >
                     <span>QR</span>
                     <small>DEMO</small>
                   </div>
                   <div className="pix-code-area">
-                    <label htmlFor="pix-test-code">PIX COPIA E COLA (FICTÍCIO)</label>
+                    <label htmlFor="pix-test-code">
+                      PIX COPIA E COLA (FICTÍCIO)
+                    </label>
                     <textarea
                       id="pix-test-code"
                       value={PIX_TEST_CODE}
@@ -150,7 +160,10 @@ export function PaymentPageRoute() {
                   Não informe dados reais de cartão. Este formulário não se
                   conecta a um gateway e aceita somente o código fictício 4242.
                 </p>
-                <form className="checkout-form card-test-form" onSubmit={handleCardSubmit}>
+                <form
+                  className="checkout-form card-test-form"
+                  onSubmit={handleCardSubmit}
+                >
                   <label>
                     Código do cartão de teste
                     <input
@@ -183,9 +196,10 @@ export function PaymentPageRoute() {
               {items.map((item) => {
                 const unitPrice = getUnitPrice(item, paymentMethod)
                 return (
-                  <li key={`${item.product.id}-${item.size}`}>
+                  <li key={`${item.product.id}-${item.selectedOption}`}>
                     <span>
-                      {item.product.title} · {item.size} × {item.quantity}
+                      {item.product.title} · {item.selectedOption} ×{' '}
+                      {item.quantity}
                     </span>
                     <strong>{formatCurrency(unitPrice * item.quantity)}</strong>
                   </li>
@@ -228,7 +242,9 @@ export function OrderConfirmationRoute() {
   }
 
   const paymentLabel =
-    confirmation.paymentMethod === 'pix' ? 'Pix demonstrativo' : 'Cartão de teste'
+    confirmation.paymentMethod === 'pix'
+      ? 'Pix demonstrativo'
+      : 'Cartão de teste'
 
   return (
     <main className="checkout-page">

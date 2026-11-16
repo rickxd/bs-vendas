@@ -63,6 +63,8 @@ model Product {
   category   ProductCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   orderItems OrderItem[]
 
+  options String[] @default([])
+
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 }
@@ -121,6 +123,8 @@ model OrderItem {
   productName String  @db.VarChar(150)
   quantity    Int
   unitPrice   Decimal @db.Decimal(10, 2)
+
+  selectedOption String? @db.VarChar(50)
 
   order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
   product Product @relation(fields: [productId], references: [id], onDelete: Restrict)

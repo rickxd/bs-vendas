@@ -1,17 +1,11 @@
-import {
-  useCallback,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react'
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { ProductModalProduct } from '../Catalog/ProductModal'
-import type { CartItem, PaymentMethod } from './cartTypes'
 import { CartContext } from './cartContextInstance'
+import type { CartItem, PaymentMethod } from './cartTypes'
 import type { GuestCheckoutInfo } from './guestCheckoutTypes'
 
-const CART_STORAGE_KEY = 'bs-vendas:cart:v1'
-const CART_STORAGE_VERSION = 1
+const CART_STORAGE_KEY = 'bs-vendas:cart:v2'
+const CART_STORAGE_VERSION = 2
 const GUEST_CHECKOUT_STORAGE_KEY = 'bs-vendas:guest-checkout:v1'
 const GUEST_CHECKOUT_STORAGE_VERSION = 1
 const GUEST_CHECKOUT_TTL_MS = 24 * 60 * 60 * 1000
@@ -46,6 +40,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
+function isValidPrice(value: unknown): boolean {
+  return (
+    value === null ||
+    (typeof value === 'number' && Number.isFinite(value) && value >= 0)
+  )
+}
+
 function isValidProduct(value: unknown): value is ProductModalProduct {
   if (!isRecord(value) || !isRecord(value.prices)) return false
 
@@ -55,12 +56,9 @@ function isValidProduct(value: unknown): value is ProductModalProduct {
     typeof value.image === 'string' &&
     typeof value.description === 'string' &&
     typeof value.saleEnabled === 'boolean' &&
-    typeof value.prices.pix === 'number' &&
-    Number.isFinite(value.prices.pix) &&
-    value.prices.pix >= 0 &&
-    typeof value.prices.creditCard === 'number' &&
-    Number.isFinite(value.prices.creditCard) &&
-    value.prices.creditCard >= 0
+    isValidPrice(value.prices.pix) &&
+    isValidPrice(value.prices.creditCard) &&
+    (value.prices.pix !== null || value.prices.creditCard !== null)
   )
 }
 
@@ -68,8 +66,8 @@ function isValidCartItem(value: unknown): value is CartItem {
   return (
     isRecord(value) &&
     isValidProduct(value.product) &&
-    typeof value.size === 'string' &&
-    value.size.length > 0 &&
+    (value.selectedOption === null ||
+      typeof value.selectedOption === 'string') &&
     typeof value.quantity === 'number' &&
     Number.isSafeInteger(value.quantity) &&
     value.quantity > 0
@@ -122,7 +120,10 @@ function readStoredCart(): InitialCartState {
         parsed = JSON.parse(serialized)
       } catch (error) {
         if (!(error instanceof SyntaxError)) throw error
-        console.error('Os dados salvos da sacola não são um JSON válido.', error)
+        console.error(
+          'Os dados salvos da sacola não são um JSON válido.',
+          error,
+        )
         cartStorageError =
           'Os dados salvos da sacola estão inválidos. Ao alterar a sacola, eles serão substituídos por dados válidos.'
       }
@@ -130,7 +131,9 @@ function readStoredCart(): InitialCartState {
       if (isValidStoredCart(parsed)) {
         cart = { items: parsed.items, paymentMethod: parsed.paymentMethod }
       } else if (parsed !== undefined) {
-        console.error('Os dados salvos da sacola não correspondem ao formato atual.')
+        console.error(
+          'Os dados salvos da sacola não correspondem ao formato atual.',
+        )
         cartStorageError =
           'Os dados salvos da sacola estão inválidos ou desatualizados. Ao alterar a sacola, eles serão substituídos por dados válidos.'
       }
@@ -143,16 +146,17 @@ function readStoredCart(): InitialCartState {
 
   let guestInfo: GuestCheckoutInfo | null = null
   try {
-    const storedGuest = window.localStorage.getItem(
-      GUEST_CHECKOUT_STORAGE_KEY,
-    )
+    const storedGuest = window.localStorage.getItem(GUEST_CHECKOUT_STORAGE_KEY)
     if (storedGuest !== null) {
       let parsedGuest: unknown = undefined
       try {
         parsedGuest = JSON.parse(storedGuest)
       } catch (error) {
         if (!(error instanceof SyntaxError)) throw error
-        console.error('Os dados temporários de entrega não são um JSON válido.', error)
+        console.error(
+          'Os dados temporários de entrega não são um JSON válido.',
+          error,
+        )
         window.localStorage.removeItem(GUEST_CHECKOUT_STORAGE_KEY)
         guestStorageError = GUEST_STORAGE_ERROR_MESSAGE
       }
@@ -171,13 +175,17 @@ function readStoredCart(): InitialCartState {
             typeof parsedGuest.expiresAt !== 'number' ||
             !isValidGuestInfo(parsedGuest.guestInfo)
           ) {
-            console.error('Os dados temporários de entrega estão inválidos ou desatualizados.')
+            console.error(
+              'Os dados temporários de entrega estão inválidos ou desatualizados.',
+            )
             guestStorageError = GUEST_STORAGE_ERROR_MESSAGE
           }
           window.localStorage.removeItem(GUEST_CHECKOUT_STORAGE_KEY)
         }
       } else if (parsedGuest !== undefined) {
-        console.error('Os dados temporários de entrega estão em formato inválido.')
+        console.error(
+          'Os dados temporários de entrega estão em formato inválido.',
+        )
         window.localStorage.removeItem(GUEST_CHECKOUT_STORAGE_KEY)
         guestStorageError = GUEST_STORAGE_ERROR_MESSAGE
       }
@@ -230,20 +238,23 @@ export function CartProvider({ children }: CartProviderProps) {
   }, [])
 
   const addItem = useCallback(
-    (product: ProductModalProduct, size: string) => {
+    (product: ProductModalProduct, selectedOption: string | null) => {
       if (!product.saleEnabled) return
 
       const currentCart = cartRef.current
       const existingItem = currentCart.items.find(
-        (item) => item.product.id === product.id && item.size === size,
+        (item) =>
+          item.product.id === product.id &&
+          item.selectedOption === selectedOption,
       )
       const items = existingItem
         ? currentCart.items.map((item) =>
-            item.product.id === product.id && item.size === size
+            item.product.id === product.id &&
+            item.selectedOption === selectedOption
               ? { ...item, quantity: item.quantity + 1 }
               : item,
           )
-        : [...currentCart.items, { product, size, quantity: 1 }]
+        : [...currentCart.items, { product, selectedOption, quantity: 1 }]
 
       saveCart({ ...currentCart, items })
     },
@@ -251,12 +262,13 @@ export function CartProvider({ children }: CartProviderProps) {
   )
 
   const changeQuantity = useCallback(
-    (productId: string, size: string, change: number) => {
+    (productId: string, selectedOption: string | null, change: number) => {
       const currentCart = cartRef.current
       saveCart({
         ...currentCart,
         items: currentCart.items.map((item) =>
-          item.product.id === productId && item.size === size
+          item.product.id === productId &&
+          item.selectedOption === selectedOption
             ? {
                 ...item,
                 quantity: Math.max(1, item.quantity + change),
@@ -269,12 +281,14 @@ export function CartProvider({ children }: CartProviderProps) {
   )
 
   const removeItem = useCallback(
-    (productId: string, size: string) => {
+    (productId: string, selectedOption: string | null) => {
       const currentCart = cartRef.current
       saveCart({
         ...currentCart,
         items: currentCart.items.filter(
-          (item) => item.product.id !== productId || item.size !== size,
+          (item) =>
+            item.product.id !== productId ||
+            item.selectedOption !== selectedOption,
         ),
       })
     },
@@ -324,7 +338,10 @@ export function CartProvider({ children }: CartProviderProps) {
       window.localStorage.removeItem(GUEST_CHECKOUT_STORAGE_KEY)
       setGuestStorageError(null)
     } catch (error) {
-      console.error('Falha ao remover os dados de entrega após o pedido.', error)
+      console.error(
+        'Falha ao remover os dados de entrega após o pedido.',
+        error,
+      )
       setGuestStorageError(
         'O pedido foi simulado, mas não foi possível limpar os dados de entrega salvos neste navegador.',
       )

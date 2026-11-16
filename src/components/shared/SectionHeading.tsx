@@ -4,6 +4,7 @@ import { ChevronDown } from 'lucide-react'
 type SectionHeadingProps = {
   eyebrow: string
   title: ReactNode
+  headingLevel?: 'h1' | 'h2'
   description?: string
   indicator?: string
   layout?: 'split' | 'stacked'
@@ -15,6 +16,7 @@ type SectionHeadingProps = {
 export function SectionHeading({
   eyebrow,
   title,
+  headingLevel = 'h2',
   description,
   indicator,
   layout = 'split',
@@ -22,6 +24,7 @@ export function SectionHeading({
   className = '',
   descriptionClassName = '',
 }: SectionHeadingProps) {
+  const HeadingTag = headingLevel
   const classes = [
     layout === 'split' ? 'section-heading' : 'section-heading--stacked',
     className,
@@ -35,7 +38,7 @@ export function SectionHeading({
         <span className={`section-index${tone === 'light' ? ' light' : ''}`}>
           <i /> {eyebrow}
         </span>
-        <h2>{title}</h2>
+        <HeadingTag>{title}</HeadingTag>
         {layout === 'stacked' && description && (
           <p className={`section-heading-description ${descriptionClassName}`}>
             {description}

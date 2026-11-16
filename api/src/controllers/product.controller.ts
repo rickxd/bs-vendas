@@ -3,7 +3,6 @@ import type { NextFunction, Request, Response } from 'express'
 import {
   createProduct,
   disableProduct,
-  findAllProducts,
   findProductById,
   updateProduct,
 } from '../services/product.service.js'
@@ -13,6 +12,7 @@ import {
   createProductSchema,
   updateProductSchema,
 } from '../schemas/product.schema.js'
+import { findActiveProducts } from '../services/product.service.js'
 
 export async function getProducts(
   _req: Request,
@@ -20,7 +20,7 @@ export async function getProducts(
   next: NextFunction,
 ) {
   try {
-    const products = await findAllProducts()
+    const products = await findActiveProducts()
     res.json(products)
   } catch (error) {
     next(error)

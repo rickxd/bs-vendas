@@ -1,16 +1,16 @@
 import { Minus, Plus, Trash2 } from 'lucide-react'
 import { formatCurrency } from '../../../utils/currency'
-import {
-  getUnitPrice,
-  type CartItem,
-  type PaymentMethod,
-} from './cartTypes'
+import { getUnitPrice, type CartItem, type PaymentMethod } from './cartTypes'
 
 interface CartItemsTableProps {
   items: CartItem[]
   paymentMethod: PaymentMethod
-  onQuantityChange: (productId: string, size: string, change: number) => void
-  onRemove: (productId: string, size: string) => void
+  onQuantityChange: (
+    productId: string,
+    selectedOption: string | null,
+    change: number,
+  ) => void
+  onRemove: (productId: string, selectedOption: string | null) => void
 }
 
 export function CartItemsTable({
@@ -39,23 +39,27 @@ export function CartItemsTable({
             const unitPrice = getUnitPrice(item, paymentMethod)
 
             return (
-              <tr key={`${item.product.id}-${item.size}`}>
+              <tr key={`${item.product.id}-${item.selectedOption}`}>
                 <td data-label="PRODUTO">
                   <div className="cart-product">
                     <img src={item.product.image} alt="" />
                     <strong>{item.product.title}</strong>
                   </div>
                 </td>
-                <td data-label="TAMANHO">{item.size}</td>
+                <td data-label="TAMANHO">{item.selectedOption}</td>
                 <td data-label="QUANTIDADE">
                   <div className="cart-quantity">
                     <button
                       type="button"
                       onClick={() =>
-                        onQuantityChange(item.product.id, item.size, -1)
+                        onQuantityChange(
+                          item.product.id,
+                          item.selectedOption,
+                          -1,
+                        )
                       }
                       disabled={item.quantity <= 1}
-                      aria-label={`Diminuir quantidade de ${item.product.title}, tamanho ${item.size}`}
+                      aria-label={`Diminuir quantidade de ${item.product.title}, tamanho ${item.selectedOption}`}
                     >
                       <Minus size={14} />
                     </button>
@@ -63,9 +67,13 @@ export function CartItemsTable({
                     <button
                       type="button"
                       onClick={() =>
-                        onQuantityChange(item.product.id, item.size, 1)
+                        onQuantityChange(
+                          item.product.id,
+                          item.selectedOption,
+                          1,
+                        )
                       }
-                      aria-label={`Aumentar quantidade de ${item.product.title}, tamanho ${item.size}`}
+                      aria-label={`Aumentar quantidade de ${item.product.title}, tamanho ${item.selectedOption}`}
                     >
                       <Plus size={14} />
                     </button>
@@ -79,8 +87,10 @@ export function CartItemsTable({
                   <button
                     type="button"
                     className="cart-remove"
-                    onClick={() => onRemove(item.product.id, item.size)}
-                    aria-label={`Remover ${item.product.title}, tamanho ${item.size}, da sacola`}
+                    onClick={() =>
+                      onRemove(item.product.id, item.selectedOption)
+                    }
+                    aria-label={`Remover ${item.product.title}, tamanho ${item.selectedOption}, da sacola`}
                   >
                     <Trash2 size={17} />
                   </button>

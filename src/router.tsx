@@ -4,6 +4,7 @@ import {
   OrderConfirmationRoute,
   PaymentPageRoute,
 } from './components/Features/Cart/PaymentPageRoute'
+import { CatalogPageRoute } from './components/Layout/CatalogPageRoute'
 import { RootLayout } from './components/Layout/RootLayout'
 import { StoreHomeRoute } from './components/Layout/StoreHomeRoute'
 
@@ -14,6 +15,10 @@ export const router = createBrowserRouter([
       {
         path: '/',
         element: <StoreHomeRoute />,
+      },
+      {
+        path: '/catalogo',
+        element: <CatalogPageRoute />,
       },
       {
         path: '/carrinho',

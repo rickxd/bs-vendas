@@ -7,7 +7,7 @@ import {
 import {
   createCategory,
   disableCategory,
-  findAllCategories,
+  findActiveCategories,
   findCategoryById,
   updateCategory,
 } from '../services/category.service.js'
@@ -18,7 +18,7 @@ export async function getCategories(
   next: NextFunction,
 ): Promise<void> {
   try {
-    const categories = await findAllCategories()
+    const categories = await findActiveCategories()
     res.json(categories)
   } catch (error) {
     next(error)

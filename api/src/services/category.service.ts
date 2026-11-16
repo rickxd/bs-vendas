@@ -119,3 +119,14 @@ export async function disableCategory(id: string) {
     },
   })
 }
+
+export async function findActiveCategories() {
+  return prisma.productCategory.findMany({
+    where: {
+      isActive: true,
+    },
+    orderBy: {
+      name: 'asc',
+    },
+  })
+}

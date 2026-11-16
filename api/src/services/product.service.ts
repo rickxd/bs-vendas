@@ -16,6 +16,23 @@ export async function findAllProducts() {
   })
 }
 
+export async function findActiveProducts() {
+  return prisma.product.findMany({
+    where: {
+      isActive: true,
+      category: {
+        isActive: true,
+      },
+    },
+    include: {
+      category: true,
+    },
+    orderBy: {
+      name: 'asc',
+    },
+  })
+}
+
 export async function findProductById(id: string) {
   const product = await prisma.product.findUnique({
     where: { id },
@@ -57,6 +74,7 @@ export async function createProduct(data: CreateProductInput) {
       pricePix: data.pricePix,
       priceCreditCard: data.priceCreditCard,
       imageUrl: data.imageUrl,
+      options: data.options,
     },
     include: {
       category: true,
@@ -98,6 +116,7 @@ export async function updateProduct(id: string, data: UpdateProductInput) {
       pricePix: data.pricePix ?? null,
       priceCreditCard: data.priceCreditCard ?? null,
       imageUrl: data.imageUrl,
+      options: data.options,
     },
     include: {
       category: true,

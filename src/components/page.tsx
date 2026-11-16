@@ -10,8 +10,11 @@ import {
 } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { FaWhatsapp } from 'react-icons/fa'
-import model1 from '../assets/model1.jpeg'
-import model2 from '../assets/model2.jpeg'
+import {
+  catalogProducts,
+  shirtSizeRows,
+  shirtSizes,
+} from './Features/Catalog/catalogProducts'
 import { ProductCatalog } from './Features/Catalog/ProductCatalog'
 import {
   ProductModal,
@@ -21,34 +24,9 @@ import { LaunchHero } from './shared/LaunchHero'
 import { SectionHeading } from './shared/SectionHeading'
 import { SizeTable } from './shared/SizeTable'
 
-const products: ProductModalProduct[] = [
-  {
-    id: '1910',
-    title: 'ALVINEGRO 1910',
-    image: model1,
-    prices: { pix: 80, creditCard: 90 },
-    saleEnabled: true,
-    description:
-      'Tradição e atitude em cada detalhe. Uma leitura marcante do preto e branco na modelagem Elite.',
-  },
-  {
-    id: 'listrada',
-    title: 'ALVINEGRO LISTRADA',
-    image: model2,
-    prices: { pix: 80, creditCard: 90 },
-    saleEnabled: false,
-    description:
-      'O contraste clássico das listras e a paixão que não se explica, feita para vestir a sua identidade.',
-  },
-]
-const sizes = [
-  ['P', '67', '54,5'],
-  ['M', '71,5', '56,5'],
-  ['G', '72,5', '59'],
-  ['GG', '75,5', '61,5'],
-  ['EXG', '79,5', '64,5'],
-  ['EXGG', '84,5', '67,5'],
-]
+const products = catalogProducts.filter(
+  (product) => product.category === 'camisas',
+)
 
 function Logo() {
   return (
@@ -65,7 +43,10 @@ function Logo() {
 }
 
 interface HomeProps {
-  onAddToCart: (product: ProductModalProduct, size: string) => void
+  onAddToCart: (
+    product: ProductModalProduct,
+    selectedOption: string | null,
+  ) => void
 }
 
 export default function Home({ onAddToCart }: HomeProps) {
@@ -139,21 +120,7 @@ export default function Home({ onAddToCart }: HomeProps) {
           />
           <ProductCatalog
             embedded
-            products={products.map((product, index) => ({
-              id: product.id,
-              name: product.title,
-              price: product.prices.pix,
-              image: product.image,
-              imageAlt: `Camiseta ${product.title}: frente e costas`,
-              collectionLabel: `${String(index + 1).padStart(2, '0')} / COLEÇÃO ALVINEGRO`,
-              subtitle: 'MODELO ELITE · P AO EXGG',
-              availabilityLabel: product.saleEnabled
-                ? 'DISPONÍVEL'
-                : 'PRÉ-VENDA EM BREVE',
-              priceLabel: 'PREÇO DE LANÇAMENTO',
-              paymentLabel: 'À VISTA NO PIX',
-              actionLabel: 'VER DETALHES',
-            }))}
+            products={products}
             onProductSelect={(selectedProduct) => {
               const product = products.find(
                 (item) => item.id === selectedProduct.id,
@@ -283,7 +250,7 @@ export default function Home({ onAddToCart }: HomeProps) {
           </div>
           <SizeTable
             measurementColumns={['COMPRIMENTO', 'LARGURA']}
-            rows={sizes.map(([size, ...measurements]) => ({
+            rows={shirtSizeRows.map(([size, ...measurements]) => ({
               size,
               measurements: measurements.map(
                 (measurement) => `${measurement} cm`,
@@ -401,7 +368,7 @@ export default function Home({ onAddToCart }: HomeProps) {
       {product && (
         <ProductModal
           product={product}
-          sizes={sizes.map(([size]) => size)}
+          sizes={shirtSizes}
           onClose={closeProduct}
           onPurchase={(size) => {
             onAddToCart(product, size)
