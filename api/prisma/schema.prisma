@@ -58,12 +58,13 @@ model Product {
   pricePix        Decimal? @db.Decimal(10, 2)
   priceCreditCard Decimal? @db.Decimal(10, 2)
   imageUrl        String?  @db.Text
+  options         String[] @default([])
   isActive        Boolean  @default(true)
+  isAvailable     Boolean  @default(true)
 
   category   ProductCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   orderItems OrderItem[]
 
-  options String[] @default([])
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)

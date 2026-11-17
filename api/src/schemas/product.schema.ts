@@ -22,6 +22,8 @@ export const createProductSchema = z
     imageUrl: z.url('A URL da imagem deve ser válida.').nullable().optional(),
 
     options: z.array(z.string().trim().min(1).max(50)).default([]),
+
+    isAvailable: z.boolean().optional(),
   })
   .refine(
     (data) => data.pricePix !== undefined || data.priceCreditCard !== undefined,
@@ -53,6 +55,8 @@ export const updateProductSchema = z
     imageUrl: z.url('A URL da imagem deve ser válida.').nullable(),
 
     options: z.array(z.string().trim().min(1).max(50)).default([]),
+
+    isAvailable: z.boolean().optional(),
   })
   .refine(
     (data) => data.pricePix !== undefined || data.priceCreditCard !== undefined,

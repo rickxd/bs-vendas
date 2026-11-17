@@ -75,6 +75,7 @@ export async function createProduct(data: CreateProductInput) {
       priceCreditCard: data.priceCreditCard,
       imageUrl: data.imageUrl,
       options: data.options,
+      isAvailable: data.isAvailable ?? true,
     },
     include: {
       category: true,
@@ -84,7 +85,7 @@ export async function createProduct(data: CreateProductInput) {
 
 export async function updateProduct(id: string, data: UpdateProductInput) {
   // Verifica se o produto existe.
-  await findProductById(id)
+  const existingProduct = await findProductById(id)
 
   // Verifica se a categoria informada existe.
   const category = await prisma.productCategory.findUnique({
@@ -117,6 +118,7 @@ export async function updateProduct(id: string, data: UpdateProductInput) {
       priceCreditCard: data.priceCreditCard ?? null,
       imageUrl: data.imageUrl,
       options: data.options,
+      isAvailable: data.isAvailable ?? existingProduct.isAvailable,
     },
     include: {
       category: true,

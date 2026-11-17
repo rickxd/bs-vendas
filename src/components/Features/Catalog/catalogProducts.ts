@@ -13,6 +13,7 @@ export interface CatalogProduct extends ProductModalProduct {
   collectionLabel: string
   subtitle: string
   availabilityLabel: string
+  isAvailable: boolean
   priceLabel: string
   paymentLabel: string
   actionLabel: string
@@ -55,6 +56,7 @@ export const catalogProducts: CatalogProduct[] = [
     options: shirtSizes,
     selectionLabel: 'SELECIONE O TAMANHO',
     showSizeGuide: true,
+    isAvailable: true,
   },
   {
     id: 'listrada',
@@ -77,6 +79,7 @@ export const catalogProducts: CatalogProduct[] = [
     options: shirtSizes,
     selectionLabel: 'SELECIONE O TAMANHO',
     showSizeGuide: true,
+    isAvailable: true,
   },
   {
     id: 'mock-caneca-alvinegra',
@@ -100,6 +103,7 @@ export const catalogProducts: CatalogProduct[] = [
     eyebrow: 'DEMONSTRAÇÃO · VALORES ILUSTRATIVOS',
     selectionLabel: 'SELECIONE A VARIAÇÃO',
     showSizeGuide: false,
+    isAvailable: true,
   },
   {
     id: 'mock-caneca-bryan',
@@ -123,5 +127,6 @@ export const catalogProducts: CatalogProduct[] = [
     eyebrow: 'DEMONSTRAÇÃO · VALORES ILUSTRATIVOS',
     selectionLabel: 'SELECIONE A VARIAÇÃO',
     showSizeGuide: false,
+    isAvailable: true,
   },
 ]

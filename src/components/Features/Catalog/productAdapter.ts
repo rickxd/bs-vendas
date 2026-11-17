@@ -51,13 +51,14 @@ export function adaptProduct(product: ApiProduct): CatalogProduct {
     image,
     imageAlt: `Imagem de ${product.name}`,
 
-    saleEnabled: product.isActive,
+    saleEnabled: product.isActive && product.isAvailable,
     options,
 
     collectionLabel: category.toUpperCase(),
     subtitle: options.length > 0 ? `OPÇÕES: ${options.join(' · ')}` : 'PRODUTO',
 
-    availabilityLabel: product.isActive ? 'DISPONÍVEL' : 'INDISPONÍVEL',
+    isAvailable: product.isAvailable,
+    availabilityLabel: product.isAvailable ? 'DISPONÍVEL' : 'INDISPONÍVEL',
 
     priceLabel: 'PREÇO',
     paymentLabel: prices.pix !== null ? 'À VISTA NO PIX' : 'PREÇO NO CARTÃO',

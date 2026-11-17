@@ -17,6 +17,7 @@ export interface ApiProduct {
   imageUrl: string | null
   options: string[]
   isActive: boolean
+  isAvailable: boolean
   category: ApiProductCategory
   createdAt: string
   updatedAt: string

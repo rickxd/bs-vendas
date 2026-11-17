@@ -13,6 +13,7 @@ export interface ProductCardProduct {
   priceLabel?: string
   paymentLabel?: string
   actionLabel?: string
+  isAvailable: boolean
 }
 
 interface ProductCardProps {
@@ -60,16 +61,20 @@ export function ProductCard({
           <h3>{product.name}</h3>
           {product.subtitle && <p>{product.subtitle}</p>}
         </div>
-        <div className="product-price">
-          {product.priceLabel && <small>{product.priceLabel}</small>}
-          <strong>
-            R$ {wholePrice}
-            <span>,{decimalPrice}</span>
-          </strong>
-          {product.paymentLabel && (
-            <span className="product-payment-label">{product.paymentLabel}</span>
-          )}
-        </div>
+        {product.isAvailable && (
+          <div className="product-price">
+            {product.priceLabel && <small>{product.priceLabel}</small>}
+            <strong>
+              R$ {wholePrice}
+              <span>,{decimalPrice}</span>
+            </strong>
+            {product.paymentLabel && (
+              <span className="product-payment-label">
+                {product.paymentLabel}
+              </span>
+            )}
+          </div>
+        )}
       </div>
       <button
         type="button"
@@ -82,7 +87,8 @@ export function ProductCard({
             : `${product.name}: funcionalidade ainda não disponível`
         }
       >
-        {product.actionLabel ?? (onSelect ? 'VER DETALHES' : 'ADICIONAR À SACOLA')}
+        {product.actionLabel ??
+          (onSelect ? 'VER DETALHES' : 'ADICIONAR À SACOLA')}
         <ArrowRight size={19} />
       </button>
     </article>
