@@ -3,7 +3,7 @@ import model2 from '../../../assets/model2.jpeg'
 import mugPlaceholder from '../../../assets/mug-placeholder.svg'
 import type { ProductModalProduct } from './ProductModal'
 
-export type CatalogCategory = 'camisas' | 'canecas'
+export type CatalogCategory = string
 
 export interface CatalogProduct extends ProductModalProduct {
   category: CatalogCategory

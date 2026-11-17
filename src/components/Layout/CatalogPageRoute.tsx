@@ -1,23 +1,16 @@
+import { getCategories, type ApiCategory } from '@/services/category.service'
+import { getProducts } from '@/services/product.service'
 import { Search } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useCart } from '../Features/Cart/useCart'
-import {
-  catalogProducts,
-  type CatalogCategory,
-  type CatalogProduct,
-} from '../Features/Catalog/catalogProducts'
+import { type CatalogProduct } from '../Features/Catalog/catalogProducts'
+import { adaptProducts } from '../Features/Catalog/productAdapter'
 import { ProductCatalog } from '../Features/Catalog/ProductCatalog'
 import { ProductModal } from '../Features/Catalog/ProductModal'
 import { SectionHeading } from '../shared/SectionHeading'
 
-type CategoryFilter = 'todas' | CatalogCategory
+type CategoryFilter = string
 type ProductSort = 'featured' | 'name-asc' | 'price-asc' | 'price-desc'
-
-const categoryFilters: { value: CategoryFilter; label: string }[] = [
-  { value: 'todas', label: 'TODOS' },
-  { value: 'camisas', label: 'CAMISAS' },
-  { value: 'canecas', label: 'CANECAS' },
-]
 
 function normalizeSearch(value: string) {
   return value
@@ -34,10 +27,40 @@ export function CatalogPageRoute() {
   const [selectedProduct, setSelectedProduct] = useState<CatalogProduct | null>(
     null,
   )
+  const [categories, setCategories] = useState<ApiCategory[]>([])
+  const [products, setProducts] = useState<CatalogProduct[]>([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    async function loadProducts() {
+      try {
+        setIsLoading(true)
+        setError(null)
+
+        const [productResponse, categoryResponse] = await Promise.all([
+          getProducts(),
+          getCategories(),
+        ])
+
+        const adaptedProducts = adaptProducts(productResponse)
+
+        setProducts(adaptedProducts)
+        setCategories(categoryResponse)
+      } catch (error) {
+        console.error('Erro ao carregar produtos:', error)
+        setError('Não foi possível carregar os produtos.')
+      } finally {
+        setIsLoading(false)
+      }
+    }
+
+    loadProducts()
+  }, [])
 
   const visibleProducts = useMemo(() => {
     const query = normalizeSearch(search.trim())
-    const filtered = catalogProducts.filter((product) => {
+    const filtered = products.filter((product) => {
       const matchesCategory =
         category === 'todas' || product.category === category
       const matchesSearch =
@@ -61,7 +84,23 @@ export function CatalogPageRoute() {
       default:
         return filtered
     }
-  }, [category, search, sort])
+  }, [products, category, search, sort])
+
+  const categoryFilters = useMemo(() => {
+    const activeCategories = categories.filter((item) =>
+      products.some(
+        (product) => product.category === normalizeSearch(item.name),
+      ),
+    )
+
+    return [
+      { value: 'todas', label: 'TODOS' },
+      ...activeCategories.map((item) => ({
+        value: normalizeSearch(item.name),
+        label: item.name.toUpperCase(),
+      })),
+    ]
+  }, [categories, products])
 
   return (
     <main id="catalogo" className="catalog-page section-pad">
@@ -132,14 +171,25 @@ export function CatalogPageRoute() {
             : 'produtos encontrados'}
         </p>
 
-        {visibleProducts.length > 0 ? (
+        {isLoading ? (
+          <div className="catalog-empty" role="status">
+            <h2>CARREGANDO PRODUTOS...</h2>
+            <p>Aguarde enquanto buscamos nosso catálogo.</p>
+          </div>
+        ) : error ? (
+          <div className="catalog-empty" role="alert">
+            <h2>OPS! ALGO DEU ERRADO</h2>
+            <p>{error}</p>
+            <button type="button" onClick={() => window.location.reload()}>
+              TENTAR NOVAMENTE
+            </button>
+          </div>
+        ) : visibleProducts.length > 0 ? (
           <ProductCatalog
             embedded
             products={visibleProducts}
             onProductSelect={(product) => {
-              const selected = catalogProducts.find(
-                (item) => item.id === product.id,
-              )
+              const selected = products.find((item) => item.id === product.id)
               if (selected) setSelectedProduct(selected)
             }}
             disclaimer={
