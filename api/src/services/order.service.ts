@@ -1,0 +1,157 @@
+import { PaymentMethod } from '../../generated/prisma/client.js'
+import { prisma } from '../lib/prisma.js'
+import { AppError } from '../utils/app-error.js'
+import type { CreateOrderInput } from '../schemas/order.schema.js'
+
+function getEffectivePrice(
+  pricePix: { toNumber(): number } | null,
+  priceCreditCard: { toNumber(): number } | null,
+  paymentMethod: PaymentMethod,
+): number {
+  const selectedPrice = paymentMethod === 'PIX' ? pricePix : priceCreditCard
+
+  const fallbackPrice = paymentMethod === 'PIX' ? priceCreditCard : pricePix
+
+  const price = selectedPrice ?? fallbackPrice
+
+  if (price === null) {
+    throw new AppError(
+      400,
+      'Produto sem preço disponível para essa forma de pagamento.',
+    )
+  }
+
+  return price.toNumber()
+}
+
+async function validateOrderItems(
+  items: CreateOrderInput['items'],
+  paymentMethod: PaymentMethod,
+) {
+  const productIds = [...new Set(items.map((item) => item.productId))]
+
+  const products = await prisma.product.findMany({
+    where: {
+      id: { in: productIds },
+      isActive: true,
+      isAvailable: true,
+      category: {
+        isActive: true,
+      },
+    },
+  })
+
+  if (products.length !== productIds.length) {
+    throw new AppError(
+      400,
+      'Um ou mais produtos não estão disponíveis para compra.',
+    )
+  }
+
+  return items.map((item) => {
+    const product = products.find((product) => product.id === item.productId)
+
+    if (!product) {
+      throw new AppError(400, 'Produto não encontrado.')
+    }
+
+    if (product.options.length > 0) {
+      if (!item.selectedOption) {
+        throw new AppError(
+          400,
+          `Selecione uma opção para o produto "${product.name}".`,
+        )
+      }
+
+      if (!product.options.includes(item.selectedOption)) {
+        throw new AppError(
+          400,
+          `A opção selecionada para "${product.name}" é inválida.`,
+        )
+      }
+    } else if (item.selectedOption) {
+      throw new AppError(400, `O produto "${product.name}" não possui opções.`)
+    }
+
+    const unitPrice = getEffectivePrice(
+      product.pricePix,
+      product.priceCreditCard,
+      paymentMethod,
+    )
+
+    return {
+      productId: product.id,
+      productName: product.name,
+      quantity: item.quantity,
+      unitPrice,
+      selectedOption: item.selectedOption ?? null,
+    }
+  })
+}
+
+export async function createOrder(data: CreateOrderInput) {
+  const validatedItems = await validateOrderItems(
+    data.items,
+    data.paymentMethod,
+  )
+
+  // Calcula os valores em centavos para evitar imprecisão decimal.
+  const subtotalInCents = validatedItems.reduce(
+    (total, item) => total + Math.round(item.unitPrice * 100) * item.quantity,
+    0,
+  )
+
+  const shippingCostInCents = 0
+  const totalValueInCents = subtotalInCents + shippingCostInCents
+
+  const subtotal = (subtotalInCents / 100).toFixed(2)
+  const shippingCost = (shippingCostInCents / 100).toFixed(2)
+  const totalValue = (totalValueInCents / 100).toFixed(2)
+
+  return prisma.$transaction(async (tx) => {
+    const order = await tx.order.create({
+      data: {
+        customerName: data.customerName,
+        customerEmail: data.customerEmail,
+        customerPhone: data.customerPhone,
+
+        fulfillmentType: data.fulfillmentType,
+
+        subtotal,
+        shippingCost,
+        totalValue,
+
+        deliveryZipCode: data.delivery?.zipCode ?? null,
+        deliveryStreet: data.delivery?.street ?? null,
+        deliveryNumber: data.delivery?.number ?? null,
+        deliveryComplement: data.delivery?.complement ?? null,
+        deliveryNeighborhood: data.delivery?.neighborhood ?? null,
+        deliveryCity: data.delivery?.city ?? null,
+        deliveryState: data.delivery?.state ?? null,
+
+        items: {
+          create: validatedItems.map((item) => ({
+            productId: item.productId,
+            productName: item.productName,
+            quantity: item.quantity,
+            unitPrice: (Math.round(item.unitPrice * 100) / 100).toFixed(2),
+            selectedOption: item.selectedOption,
+          })),
+        },
+
+        payments: {
+          create: {
+            method: data.paymentMethod,
+            amount: totalValue,
+          },
+        },
+      },
+      include: {
+        items: true,
+        payments: true,
+      },
+    })
+
+    return order
+  })
+}
