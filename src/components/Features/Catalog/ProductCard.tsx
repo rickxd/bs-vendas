@@ -1,5 +1,6 @@
 import { ArrowRight, ArrowUpRight } from 'lucide-react'
 import { formatCurrency } from '../../../utils/currency'
+import mugPlaceholder from '../../../assets/mug-placeholder.svg'
 
 export interface ProductCardProduct {
   id: string
@@ -43,7 +44,15 @@ export function ProductCard({
         {product.availabilityLabel && (
           <span className="product-flag">{product.availabilityLabel}</span>
         )}
-        <img src={product.image} alt={product.imageAlt} loading="lazy" />
+        <img
+          src={product.image}
+          alt={product.imageAlt}
+          loading="lazy"
+          onError={(event) => {
+            event.currentTarget.onerror = null
+            event.currentTarget.src = mugPlaceholder
+          }}
+        />
         {onSelect && (
           <button
             type="button"

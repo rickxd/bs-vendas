@@ -72,17 +72,33 @@ export function CatalogPageRoute() {
       return matchesCategory && matchesSearch
     })
 
+    const compareAvailability = (
+      first: CatalogProduct,
+      second: CatalogProduct,
+    ) => Number(second.isAvailable) - Number(first.isAvailable)
+
     switch (sort) {
       case 'name-asc':
-        return filtered.sort((first, second) =>
-          first.name.localeCompare(second.name, 'pt-BR'),
+        return filtered.sort(
+          (first, second) =>
+            compareAvailability(first, second) ||
+            first.name.localeCompare(second.name, 'pt-BR'),
         )
+
       case 'price-asc':
-        return filtered.sort((first, second) => first.price - second.price)
+        return filtered.sort(
+          (first, second) =>
+            compareAvailability(first, second) || first.price - second.price,
+        )
+
       case 'price-desc':
-        return filtered.sort((first, second) => second.price - first.price)
+        return filtered.sort(
+          (first, second) =>
+            compareAvailability(first, second) || second.price - first.price,
+        )
+
       default:
-        return filtered
+        return filtered.sort(compareAvailability)
     }
   }, [products, category, search, sort])
 

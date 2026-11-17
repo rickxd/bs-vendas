@@ -3,6 +3,7 @@ import { useEffect, useId, useState } from 'react'
 import { formatCurrency } from '../../../utils/currency'
 import { getEffectivePrice } from '../Cart/cartTypes'
 import { ProductPurchaseButton } from './ProductPurchaseButton'
+import mugPlaceholder from '../../../assets/mug-placeholder.svg'
 
 export interface ProductModalProduct {
   id: string
@@ -14,6 +15,7 @@ export interface ProductModalProduct {
     creditCard: number | null
   }
   saleEnabled: boolean
+  isAvailable: boolean
 }
 
 interface ProductModalProps {
@@ -79,7 +81,14 @@ export function ProductModal({
           <X size={23} />
         </button>
         <div className="modal-photo">
-          <img src={product.image} alt={product.title} />
+          <img
+            src={product.image}
+            alt={product.title}
+            onError={(event) => {
+              event.currentTarget.onerror = null
+              event.currentTarget.src = mugPlaceholder
+            }}
+          />
         </div>
         <div className="modal-copy">
           <span className="section-index">
@@ -87,25 +96,28 @@ export function ProductModal({
           </span>
           <h2 id={titleId}>{product.title}</h2>
           <p>{product.description}</p>
-          <div
-            className="modal-prices"
-            aria-label="Preços por forma de pagamento"
-          >
-            <div className="modal-price-option">
-              <span>À VISTA NO PIX</span>
-              <strong>
-                {formatCurrency(getEffectivePrice(product.prices, 'pix'))}
-              </strong>
+          {product.isAvailable && (
+            <div
+              className="modal-prices"
+              aria-label="Preços por forma de pagamento"
+            >
+              <div className="modal-price-option">
+                <span>À VISTA NO PIX</span>
+                <strong>
+                  {formatCurrency(getEffectivePrice(product.prices, 'pix'))}
+                </strong>
+              </div>
+
+              <div className="modal-price-option">
+                <span>NO CARTÃO DE CRÉDITO</span>
+                <strong>
+                  {formatCurrency(
+                    getEffectivePrice(product.prices, 'creditCard'),
+                  )}
+                </strong>
+              </div>
             </div>
-            <div className="modal-price-option">
-              <span>NO CARTÃO DE CRÉDITO</span>
-              <strong>
-                {formatCurrency(
-                  getEffectivePrice(product.prices, 'creditCard'),
-                )}
-              </strong>
-            </div>
-          </div>
+          )}
           {hasOptions && (
             <>
               <span className="modal-label">{selectionLabel}</span>
