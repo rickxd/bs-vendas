@@ -1,7 +1,8 @@
+import type { Prisma } from '../../generated/prisma/client.js'
 import { PaymentMethod } from '../../generated/prisma/client.js'
 import { prisma } from '../lib/prisma.js'
-import { AppError } from '../utils/app-error.js'
 import type { CreateOrderInput } from '../schemas/order.schema.js'
+import { AppError } from '../utils/app-error.js'
 
 function getEffectivePrice(
   pricePix: { toNumber(): number } | null,
@@ -25,12 +26,13 @@ function getEffectivePrice(
 }
 
 async function validateOrderItems(
+  tx: Prisma.TransactionClient,
   items: CreateOrderInput['items'],
   paymentMethod: PaymentMethod,
 ) {
   const productIds = [...new Set(items.map((item) => item.productId))]
 
-  const products = await prisma.product.findMany({
+  const products = await tx.product.findMany({
     where: {
       id: { in: productIds },
       isActive: true,
@@ -90,25 +92,26 @@ async function validateOrderItems(
 }
 
 export async function createOrder(data: CreateOrderInput) {
-  const validatedItems = await validateOrderItems(
-    data.items,
-    data.paymentMethod,
-  )
-
-  // Calcula os valores em centavos para evitar imprecisão decimal.
-  const subtotalInCents = validatedItems.reduce(
-    (total, item) => total + Math.round(item.unitPrice * 100) * item.quantity,
-    0,
-  )
-
-  const shippingCostInCents = 0
-  const totalValueInCents = subtotalInCents + shippingCostInCents
-
-  const subtotal = (subtotalInCents / 100).toFixed(2)
-  const shippingCost = (shippingCostInCents / 100).toFixed(2)
-  const totalValue = (totalValueInCents / 100).toFixed(2)
-
   return prisma.$transaction(async (tx) => {
+    const validatedItems = await validateOrderItems(
+      tx,
+      data.items,
+      data.paymentMethod,
+    )
+
+    // Calcula os valores em centavos para evitar imprecisão decimal.
+    const subtotalInCents = validatedItems.reduce(
+      (total, item) => total + Math.round(item.unitPrice * 100) * item.quantity,
+      0,
+    )
+
+    const shippingCostInCents = 0
+    const totalValueInCents = subtotalInCents + shippingCostInCents
+
+    const subtotal = (subtotalInCents / 100).toFixed(2)
+    const shippingCost = (shippingCostInCents / 100).toFixed(2)
+    const totalValue = (totalValueInCents / 100).toFixed(2)
+
     const order = await tx.order.create({
       data: {
         customerName: data.customerName,

@@ -2,6 +2,7 @@ import cors from 'cors'
 import express from 'express'
 import { errorHandler } from './middlewares/error-handler.js'
 import categoryRoutes from './routes/category.routes.js'
+import orderRoutes from './routes/order.routes.js'
 import productRoutes from './routes/product.routes.js'
 
 const app = express()
@@ -35,7 +36,7 @@ app.use('/categories', categoryRoutes)
 // })
 
 app.use('/products', productRoutes)
-
+app.use('/orders', orderRoutes)
 app.use(errorHandler)
 
 app.listen(PORT, () => {

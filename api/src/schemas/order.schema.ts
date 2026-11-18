@@ -9,7 +9,7 @@ const customerSchema = z.object({
 const orderItemSchema = z.object({
   productId: z.string().uuid(),
   quantity: z.number().int().positive(),
-  selectedOption: z.string().trim().max(50).nullable().optional(),
+  selectedOption: z.string().trim().min(1).max(50).nullable().optional(),
 })
 
 const deliverySchema = z.object({
