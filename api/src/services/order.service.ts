@@ -3,6 +3,7 @@ import { PaymentMethod } from '../../generated/prisma/client.js'
 import { prisma } from '../lib/prisma.js'
 import type { CreateOrderInput } from '../schemas/order.schema.js'
 import { AppError } from '../utils/app-error.js'
+import { createRedePix } from './rede/rede-pix.service.js'
 
 function getEffectivePrice(
   pricePix: { toNumber(): number } | null,
@@ -92,7 +93,7 @@ async function validateOrderItems(
 }
 
 export async function createOrder(data: CreateOrderInput) {
-  return prisma.$transaction(async (tx) => {
+  const order = await prisma.$transaction(async (tx) => {
     const validatedItems = await validateOrderItems(
       tx,
       data.items,
@@ -157,4 +158,47 @@ export async function createOrder(data: CreateOrderInput) {
 
     return order
   })
+
+  if (data.paymentMethod === PaymentMethod.PIX) {
+    const payment = order.payments[0]
+    const reference = `bryan-${payment.id}`
+
+    try {
+      const pixResponse = await createRedePix({
+        kind: 'Pix',
+        reference,
+        amount: Math.round(payment.amount.toNumber() * 100),
+      })
+
+      const updatedPayment = await prisma.payment.update({
+        where: {
+          id: payment.id,
+        },
+        data: {
+          transactionId: pixResponse.tid,
+          providerReference: pixResponse.reference,
+          pixQrCodeData: pixResponse.qrCodeResponse.qrCodeData,
+          pixExpiresAt: new Date(pixResponse.qrCodeResponse.dateTimeExpiration),
+        },
+      })
+
+      return {
+        ...order,
+        payments: [updatedPayment],
+      }
+    } catch (error) {
+      await prisma.payment.update({
+        where: {
+          id: payment.id,
+        },
+        data: {
+          status: 'FAILED',
+        },
+      })
+
+      throw error
+    }
+  }
+
+  return order
 }

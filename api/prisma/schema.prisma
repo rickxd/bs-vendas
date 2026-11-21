@@ -31,6 +31,7 @@ enum PaymentStatus {
   DECLINED
   CANCELLED
   EXPIRED
+  FAILED
 }
 
 enum PaymentProvider {
@@ -142,6 +143,9 @@ model Payment {
   amount            Decimal @db.Decimal(10, 2)
   transactionId     String? @db.VarChar(255)
   providerReference String? @db.VarChar(255)
+
+  pixQrCodeData String?   @db.Text
+  pixExpiresAt  DateTime? @db.Timestamptz(3)
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
