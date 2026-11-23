@@ -38,6 +38,13 @@ enum PaymentProvider {
   REDE
 }
 
+enum RedeWebhookStatus {
+  PENDING
+  PROCESSING
+  PROCESSED
+  FAILED
+}
+
 model ProductCategory {
   id          String  @id @default(uuid()) @db.Uuid
   name        String  @unique @db.VarChar(100)
@@ -153,4 +160,34 @@ model Payment {
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
   @@index([orderId])
+}
+
+model RedeWebhookEvent {
+  id String @id @default(uuid()) @db.Uuid
+
+  // Identificador original da notificação enviada pela Rede
+  idempotencyKey String @unique @db.VarChar(255)
+
+  companyNumber  String @db.VarChar(50)
+  events     String[]
+
+  // Identificador da transação na Rede (TID)
+  transactionId String @db.VarChar(255)
+
+  txid        String? @db.VarChar(255)
+  endToEndId  String? @db.VarChar(255)
+
+  // Payload original recebido
+  payload Json
+
+  status       RedeWebhookStatus @default(PENDING)
+  attempts     Int               @default(0)
+  receivedAt   DateTime          @default(now()) @db.Timestamptz(3)
+  availableAt  DateTime          @db.Timestamptz(3)
+  processedAt  DateTime?         @db.Timestamptz(3)
+  lastError    String?           @db.Text
+  processingStartedAt DateTime? @db.Timestamptz(3)
+
+  @@index([status, availableAt])
+  @@index([transactionId])
 }

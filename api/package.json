@@ -7,7 +7,9 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
-    "start": "node dist/server.js"
+    "start": "node dist/server.js",
+    "worker:dev": "tsx watch src/workers/rede-webhook.worker.ts",
+    "worker:start": "node dist/workers/rede-webhook.worker.js"
   },
   "keywords": [],
   "author": "",

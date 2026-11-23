@@ -19,6 +19,7 @@ export async function redeRequest<T>(
 
   const response = await fetch(`${baseUrl}${path}`, {
     method: options.method,
+    signal: AbortSignal.timeout(30_000),
     headers: {
       Authorization: `Bearer ${accessToken}`,
       'Content-Type': 'application/json',

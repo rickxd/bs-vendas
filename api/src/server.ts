@@ -4,6 +4,7 @@ import { errorHandler } from './middlewares/error-handler.js'
 import categoryRoutes from './routes/category.routes.js'
 import orderRoutes from './routes/order.routes.js'
 import productRoutes from './routes/product.routes.js'
+import redeWebhookRoutes from './routes/rede-webhook.routes.js'
 
 const app = express()
 const PORT = 3000
@@ -37,6 +38,7 @@ app.use('/categories', categoryRoutes)
 
 app.use('/products', productRoutes)
 app.use('/orders', orderRoutes)
+app.use('/webhooks/rede', redeWebhookRoutes)
 app.use(errorHandler)
 
 app.listen(PORT, () => {
