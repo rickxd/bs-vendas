@@ -5,10 +5,14 @@ import { QRCodeSVG } from 'qrcode.react'
 import { formatCurrency } from '../../../utils/currency'
 import type {
   ApiMoney,
+  ApiOrderStatus,
   ApiOrderResponse,
 } from '../../../services/order.service'
+import { getOrderStatus } from '../../../services/order.service'
 import type { PaymentMethod } from './cartTypes'
 import { useCart } from './useCart'
+
+const ORDER_STATUS_POLL_INTERVAL_MS = 15_000
 
 interface ConfirmationState {
   paymentMethod: PaymentMethod
@@ -94,6 +98,55 @@ function formatApiMoney(value: ApiMoney) {
   return formatCurrency(typeof value === 'number' ? value : Number(value))
 }
 
+function shouldPollOrderStatus(orderStatus: string, paymentStatus: string) {
+  return orderStatus === 'PENDING_PAYMENT' && paymentStatus === 'PENDING'
+}
+
+function getPaymentFeedback(orderStatus: string, paymentStatus: string) {
+  if (
+    paymentStatus === 'APPROVED' ||
+    ['PAID', 'PROCESSING', 'COMPLETED'].includes(orderStatus)
+  ) {
+    return {
+      message: 'Pagamento aprovado!',
+      className: 'payment-status-approved',
+    }
+  }
+
+  if (orderStatus === 'CANCELLED' || paymentStatus === 'CANCELLED') {
+    return {
+      message: 'O pedido ou pagamento foi cancelado.',
+      className: 'payment-status-failed',
+    }
+  }
+
+  if (paymentStatus === 'DECLINED') {
+    return {
+      message: 'O pagamento foi recusado.',
+      className: 'payment-status-failed',
+    }
+  }
+
+  if (paymentStatus === 'EXPIRED') {
+    return {
+      message: 'O Pix expirou. Será necessário gerar um novo pedido.',
+      className: 'payment-status-failed',
+    }
+  }
+
+  if (paymentStatus === 'FAILED') {
+    return {
+      message: 'Não foi possível processar o pagamento.',
+      className: 'payment-status-failed',
+    }
+  }
+
+  return {
+    message: 'Aguardando confirmação do pagamento.',
+    className: 'payment-status-pending',
+  }
+}
+
 function isConfirmationState(value: unknown): value is ConfirmationState {
   return (
     isRecord(value) &&
@@ -107,14 +160,110 @@ function isConfirmationState(value: unknown): value is ConfirmationState {
 export function PaymentPageRoute() {
   const { state } = useLocation()
   const [copyNotice, setCopyNotice] = useState('')
+  const [latestStatus, setLatestStatus] = useState<ApiOrderStatus | null>(null)
+  const [statusError, setStatusError] = useState<string | null>(null)
   const routeState = isOrderRouteState(state) ? state : null
   const order = routeState?.order
+  const payment = order?.payments[0]
+  const orderId = order?.id
+  const initialOrderStatus = order?.status
+  const initialPaymentStatus = payment?.status
+  const paymentMethod = payment?.method
+
+  useEffect(() => {
+    if (
+      !orderId ||
+      paymentMethod !== 'PIX' ||
+      !initialOrderStatus ||
+      !initialPaymentStatus ||
+      !shouldPollOrderStatus(initialOrderStatus, initialPaymentStatus)
+    ) {
+      return
+    }
+
+    let isMounted = true
+    let timeoutId: number | undefined
+
+    const pollOrderStatus = async () => {
+      try {
+        const status = await getOrderStatus(orderId)
+        if (!isMounted) return
+
+        if (status.id !== orderId) {
+          throw new Error('A API retornou o status de outro pedido.')
+        }
+
+        setLatestStatus(status)
+        setStatusError(null)
+        const currentPaymentStatus = status.payments.find(
+          (entry) => entry.method === paymentMethod,
+        )?.status
+
+        if (
+          !currentPaymentStatus ||
+          shouldPollOrderStatus(status.orderStatus, currentPaymentStatus)
+        ) {
+          timeoutId = window.setTimeout(
+            pollOrderStatus,
+            ORDER_STATUS_POLL_INTERVAL_MS,
+          )
+        }
+      } catch (error) {
+        if (!isMounted) return
+
+        console.error('Falha ao consultar o status do pedido.', error)
+        setStatusError(
+          error instanceof Error
+            ? error.message
+            : 'Não foi possível consultar o status do pedido.',
+        )
+        timeoutId = window.setTimeout(
+          pollOrderStatus,
+          ORDER_STATUS_POLL_INTERVAL_MS,
+        )
+      }
+    }
+
+    // O primeiro refresh aguarda um intervalo; depois disso, cada consulta só
+    // agenda a próxima enquanto o worker ainda não concluiu o pagamento.
+    timeoutId = window.setTimeout(
+      pollOrderStatus,
+      ORDER_STATUS_POLL_INTERVAL_MS,
+    )
+
+    return () => {
+      isMounted = false
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId)
+    }
+  }, [
+    orderId,
+    paymentMethod,
+    initialOrderStatus,
+    initialPaymentStatus,
+  ])
 
   if (!order) {
     return <Navigate to="/carrinho" replace />
   }
 
-  const payment = order.payments[0]
+  if (!payment) {
+    return <Navigate to="/carrinho" replace />
+  }
+
+  const currentOrderStatus = latestStatus?.orderStatus ?? order.status
+  const currentPaymentStatus =
+    latestStatus?.payments.find((entry) => entry.method === payment.method)
+      ?.status ?? payment.status
+  const paymentFeedback = getPaymentFeedback(
+    currentOrderStatus,
+    currentPaymentStatus,
+  )
+  const paymentIsPending = shouldPollOrderStatus(
+    currentOrderStatus,
+    currentPaymentStatus,
+  )
+  const paymentIsApproved =
+    paymentFeedback.className === 'payment-status-approved'
   const pixCode =
     payment.method === 'PIX' && payment.pixQrCodeData
       ? payment.pixQrCodeData
@@ -175,16 +324,31 @@ export function PaymentPageRoute() {
             {payment.method === 'PIX' ? (
               <section className="checkout-customer-panel payment-method-panel">
                 <span className="checkout-panel-index">PAGAMENTO VIA PIX</span>
-                <h2>PIX DO PEDIDO</h2>
+                <h2>{paymentIsApproved ? 'PAGAMENTO APROVADO' : 'PIX DO PEDIDO'}</h2>
                 <p className="checkout-panel-description">
-                  O pedido foi criado e o pagamento está{' '}
-                  {payment.status === 'PENDING'
-                    ? 'aguardando confirmação'
-                    : payment.status.toLowerCase()}
-                  . Esta página não confirma pagamentos; o status será atualizado
-                  pelo backend.
+                  O status exibido é consultado na API, que o recebe após o
+                  processamento da notificação pela Rede.
                 </p>
-                {pixCode ? (
+                <div
+                  className={`payment-status-callout ${paymentFeedback.className}`}
+                  role="status"
+                  aria-live="polite"
+                >
+                  <strong>{paymentFeedback.message}</strong>
+                  {paymentIsPending && (
+                    <span>
+                      A confirmação pode levar cerca de 10 minutos. Esta página
+                      atualiza o status automaticamente a cada 15 segundos.
+                    </span>
+                  )}
+                </div>
+                {statusError && paymentIsPending && (
+                  <p className="checkout-form-notice checkout-form-error" role="alert">
+                    Não foi possível atualizar o status agora ({statusError}).
+                    Uma nova tentativa será feita automaticamente.
+                  </p>
+                )}
+                {!paymentIsApproved && paymentIsPending && pixCode ? (
                   <div className="pix-payment-content">
                     <div className="pix-qr-code">
                       <QRCodeSVG
@@ -218,12 +382,12 @@ export function PaymentPageRoute() {
                       )}
                     </div>
                   </div>
-                ) : (
+                ) : !paymentIsApproved && paymentIsPending ? (
                   <p className="checkout-form-notice" role="status">
                     A API não retornou o código Pix para este pedido. Consulte o
                     backend antes de tentar enviar o pedido novamente.
                   </p>
-                )}
+                ) : null}
               </section>
             ) : (
               <section className="checkout-customer-panel payment-method-panel">
@@ -271,8 +435,12 @@ export function PaymentPageRoute() {
               <strong>{formatApiMoney(order.totalValue)}</strong>
             </div>
             <div className="payment-total-line">
-              <span>Status</span>
-              <strong>{order.status}</strong>
+              <span>Status do pedido</span>
+              <strong>{currentOrderStatus}</strong>
+            </div>
+            <div className="payment-total-line">
+              <span>Status do pagamento</span>
+              <strong>{currentPaymentStatus}</strong>
             </div>
           </aside>
         </div>

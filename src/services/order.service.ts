@@ -61,6 +61,15 @@ export interface ApiOrderResponse {
   }[]
 }
 
+export interface ApiOrderStatus {
+  id: string
+  orderStatus: string
+  payments: {
+    method: ApiPaymentMethod
+    status: string
+  }[]
+}
+
 export function createOrder(payload: CreateOrderPayload) {
   // Enviamos somente IDs, opções e quantidades: o backend valida os itens e
   // calcula preços, frete e total com os valores persistidos no banco.
@@ -68,4 +77,10 @@ export function createOrder(payload: CreateOrderPayload) {
     method: 'POST',
     body: JSON.stringify(payload),
   })
+}
+
+export function getOrderStatus(orderId: string) {
+  return apiFetch<ApiOrderStatus>(
+    `/orders/${encodeURIComponent(orderId)}/status`,
+  )
 }

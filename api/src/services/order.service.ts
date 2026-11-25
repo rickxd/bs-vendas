@@ -202,3 +202,29 @@ export async function createOrder(data: CreateOrderInput) {
 
   return order
 }
+
+export async function getOrderPaymentStatus(id: string) {
+  const order = await prisma.order.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      status: true,
+      payments: {
+        select: {
+          method: true,
+          status: true,
+        },
+      },
+    },
+  })
+
+  if (!order) {
+    throw new AppError(404, 'Pedido não encontrado.')
+  }
+
+  return {
+    id: order.id,
+    orderStatus: order.status,
+    payments: order.payments,
+  }
+}
