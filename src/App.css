@@ -1391,7 +1391,8 @@ h3 {
   font-size: 10px;
   font-weight: 700;
 }
-.checkout-form input {
+.checkout-form input,
+.checkout-form select {
   width: 100%;
   min-width: 0;
   height: 44px;
@@ -1403,9 +1404,26 @@ h3 {
   font: inherit;
   font-size: 13px;
 }
-.checkout-form input:focus {
+.checkout-form input:focus,
+.checkout-form select:focus {
   outline: 2px solid var(--orange);
   outline-offset: 1px;
+}
+.checkout-form select {
+  padding: 0 11px;
+}
+.guest-delivery-fields {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.guest-delivery-fields[hidden] {
+  display: none;
 }
 .checkout-form > button,
 .checkout-form-notice,
@@ -1417,6 +1435,10 @@ h3 {
   margin-top: 2px;
   cursor: pointer;
 }
+.checkout-form > button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
 .checkout-form-notice {
   margin: 0;
   padding: 11px 12px;
@@ -1424,6 +1446,10 @@ h3 {
   color: #31552c;
   font-size: 11px;
   line-height: 1.5;
+}
+.checkout-form-error {
+  background: #f8e6e2;
+  color: #842d1d;
 }
 .checkout-demo-note {
   margin: 16px 0 0;
@@ -1518,38 +1544,19 @@ h3 {
   gap: 24px;
   margin-top: 24px;
 }
-.pix-placeholder {
+.pix-qr-code {
   display: grid;
-  aspect-ratio: 1;
-  place-content: center;
-  gap: 3px;
-  border: 8px solid white;
-  outline: 1px solid #d5d0c8;
-  background-color: #e8e4dd;
-  background-image:
-    linear-gradient(45deg, #77716d 25%, transparent 25%),
-    linear-gradient(-45deg, #77716d 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, #77716d 75%),
-    linear-gradient(-45deg, transparent 75%, #77716d 75%);
-  background-position:
-    0 0,
-    0 8px,
-    8px -8px,
-    -8px 0;
-  background-size: 16px 16px;
-  color: white;
-  text-align: center;
-  text-shadow: 0 1px 3px #000;
+  width: 180px;
+  max-width: 100%;
+  place-items: center;
+  padding: 8px;
+  border: 1px solid #d5d0c8;
+  background: white;
 }
-.pix-placeholder span {
-  font-family: 'Barlow Condensed';
-  font-size: 35px;
-  font-weight: 800;
-}
-.pix-placeholder small {
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
+.pix-qr-code svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
 }
 .pix-code-area {
   display: grid;
@@ -1807,6 +1814,10 @@ h3 {
     gap: 16px;
     margin-top: 30px;
   }
+  .checkout-form,
+  .guest-delivery-fields {
+    grid-template-columns: 1fr;
+  }
   .checkout-customer-panel {
     padding: 21px 17px;
   }
@@ -1820,8 +1831,8 @@ h3 {
     grid-template-columns: 1fr;
     justify-items: start;
   }
-  .pix-placeholder {
-    width: 150px;
+  .pix-qr-code {
+    width: 180px;
   }
   .cart-total {
     justify-content: space-between;

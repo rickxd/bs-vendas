@@ -7,12 +7,12 @@ import type { GuestCheckoutInfo } from './guestCheckoutTypes'
 const CART_STORAGE_KEY = 'bs-vendas:cart:v2'
 const CART_STORAGE_VERSION = 2
 const GUEST_CHECKOUT_STORAGE_KEY = 'bs-vendas:guest-checkout:v1'
-const GUEST_CHECKOUT_STORAGE_VERSION = 1
+const GUEST_CHECKOUT_STORAGE_VERSION = 2
 const GUEST_CHECKOUT_TTL_MS = 24 * 60 * 60 * 1000
 const STORAGE_ERROR_MESSAGE =
   'Não foi possível salvar a sacola neste navegador. Os itens continuam disponíveis nesta sessão.'
 const GUEST_STORAGE_ERROR_MESSAGE =
-  'Não foi possível guardar os dados de entrega neste navegador. Tente novamente.'
+  'Não foi possível guardar os dados do checkout neste navegador.'
 
 interface CartState {
   items: CartItem[]
@@ -85,21 +85,44 @@ function isValidStoredCart(value: unknown): value is StoredCart {
 }
 
 function isValidGuestInfo(value: unknown): value is GuestCheckoutInfo {
+  if (
+    !isRecord(value) ||
+    typeof value.name !== 'string' ||
+    value.name.trim().length < 2 ||
+    value.name.length > 150 ||
+    typeof value.email !== 'string' ||
+    !value.email.includes('@') ||
+    value.email.length > 255 ||
+    typeof value.phone !== 'string' ||
+    !/^[0-9]{10,11}$/.test(value.phone) ||
+    (value.fulfillmentType !== 'DELIVERY' &&
+      value.fulfillmentType !== 'PICKUP') ||
+    typeof value.postalCode !== 'string' ||
+    typeof value.street !== 'string' ||
+    typeof value.addressNumber !== 'string' ||
+    typeof value.complement !== 'string' ||
+    typeof value.neighborhood !== 'string' ||
+    typeof value.city !== 'string' ||
+    typeof value.state !== 'string'
+  ) {
+    return false
+  }
+
+  // Endereço é exigido pela API somente para pedidos com entrega.
   return (
-    isRecord(value) &&
-    typeof value.name === 'string' &&
-    value.name.trim().length >= 2 &&
-    typeof value.email === 'string' &&
-    value.email.includes('@') &&
-    typeof value.phone === 'string' &&
-    /^[0-9]{10,11}$/.test(value.phone) &&
-    typeof value.postalCode === 'string' &&
-    /^[0-9]{5}-?[0-9]{3}$/.test(value.postalCode) &&
-    typeof value.street === 'string' &&
-    value.street.trim().length > 0 &&
-    typeof value.addressNumber === 'string' &&
-    value.addressNumber.trim().length > 0 &&
-    typeof value.complement === 'string'
+    value.fulfillmentType === 'PICKUP' ||
+    (/^[0-9]{5}-?[0-9]{3}$/.test(value.postalCode) &&
+      value.postalCode.length <= 9 &&
+      value.street.trim().length > 0 &&
+      value.street.length <= 150 &&
+      value.addressNumber.trim().length > 0 &&
+      value.addressNumber.length <= 20 &&
+      value.complement.length <= 100 &&
+      value.neighborhood.trim().length > 0 &&
+      value.neighborhood.length <= 100 &&
+      value.city.trim().length > 0 &&
+      value.city.length <= 100 &&
+      /^[A-Z]{2}$/.test(value.state))
   )
 }
 
@@ -154,7 +177,7 @@ function readStoredCart(): InitialCartState {
       } catch (error) {
         if (!(error instanceof SyntaxError)) throw error
         console.error(
-          'Os dados temporários de entrega não são um JSON válido.',
+          'Os dados temporários do checkout não são um JSON válido.',
           error,
         )
         window.localStorage.removeItem(GUEST_CHECKOUT_STORAGE_KEY)
@@ -176,7 +199,7 @@ function readStoredCart(): InitialCartState {
             !isValidGuestInfo(parsedGuest.guestInfo)
           ) {
             console.error(
-              'Os dados temporários de entrega estão inválidos ou desatualizados.',
+              'Os dados temporários do checkout estão inválidos ou desatualizados.',
             )
             guestStorageError = GUEST_STORAGE_ERROR_MESSAGE
           }
@@ -184,14 +207,14 @@ function readStoredCart(): InitialCartState {
         }
       } else if (parsedGuest !== undefined) {
         console.error(
-          'Os dados temporários de entrega estão em formato inválido.',
+          'Os dados temporários do checkout estão em formato inválido.',
         )
         window.localStorage.removeItem(GUEST_CHECKOUT_STORAGE_KEY)
         guestStorageError = GUEST_STORAGE_ERROR_MESSAGE
       }
     }
   } catch (error) {
-    console.error('Falha ao carregar os dados temporários de entrega.', error)
+    console.error('Falha ao carregar os dados temporários do checkout.', error)
     guestStorageError =
       'Não foi possível acessar os dados de entrega salvos neste navegador.'
   }
@@ -318,7 +341,7 @@ export function CartProvider({ children }: CartProviderProps) {
       setGuestStorageError(null)
       return true
     } catch (error) {
-      console.error('Falha ao salvar os dados temporários de entrega.', error)
+      console.error('Falha ao salvar os dados temporários do checkout.', error)
       setGuestStorageError(GUEST_STORAGE_ERROR_MESSAGE)
       return false
     }
@@ -331,7 +354,7 @@ export function CartProvider({ children }: CartProviderProps) {
     } catch (error) {
       console.error('Falha ao remover a sacola salva após o pedido.', error)
       setCartStorageError(
-        'O pedido foi simulado, mas não foi possível limpar os dados da sacola salvos neste navegador.',
+        'O pedido foi enviado, mas não foi possível limpar a sacola salva neste navegador.',
       )
     }
     try {
@@ -339,11 +362,11 @@ export function CartProvider({ children }: CartProviderProps) {
       setGuestStorageError(null)
     } catch (error) {
       console.error(
-        'Falha ao remover os dados de entrega após o pedido.',
+        'Falha ao remover os dados do checkout após o pedido.',
         error,
       )
       setGuestStorageError(
-        'O pedido foi simulado, mas não foi possível limpar os dados de entrega salvos neste navegador.',
+        'O pedido foi enviado, mas não foi possível limpar os dados salvos neste navegador.',
       )
     }
     cartRef.current = emptyCart()

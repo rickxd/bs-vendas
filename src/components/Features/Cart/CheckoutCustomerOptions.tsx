@@ -5,7 +5,7 @@ type AccountMode = 'login' | 'register'
 
 interface CheckoutCustomerOptionsProps {
   guestInfo: GuestCheckoutInfo | null
-  onGuestContinue: (guestInfo: GuestCheckoutInfo) => boolean
+  onGuestContinue: (guestInfo: GuestCheckoutInfo) => Promise<string | null>
 }
 
 function preventSubmission(event: FormEvent<HTMLFormElement>) {
@@ -19,6 +19,11 @@ export function CheckoutCustomerOptions({
   const [accountMode, setAccountMode] = useState<AccountMode>('login')
   const [accountNotice, setAccountNotice] = useState('')
   const [guestNotice, setGuestNotice] = useState('')
+  const [fulfillmentType, setFulfillmentType] =
+    useState<GuestCheckoutInfo['fulfillmentType']>(
+      guestInfo?.fulfillmentType ?? 'DELIVERY',
+    )
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   const handleAccountSubmit = (event: FormEvent<HTMLFormElement>) => {
     preventSubmission(event)
@@ -29,24 +34,40 @@ export function CheckoutCustomerOptions({
     )
   }
 
-  const handleGuestSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleGuestSubmit = async (event: FormEvent<HTMLFormElement>) => {
     preventSubmission(event)
+    if (isSubmitting) return
+
     const formData = new FormData(event.currentTarget)
+    const fieldValue = (name: string) =>
+      String(formData.get(name) ?? '').trim()
     const nextGuestInfo: GuestCheckoutInfo = {
-      name: String(formData.get('guest-name')).trim(),
-      email: String(formData.get('guest-email')).trim(),
-      phone: String(formData.get('guest-phone')).replace(/\D/g, ''),
-      postalCode: String(formData.get('guest-postal-code')).trim(),
-      street: String(formData.get('guest-street')).trim(),
-      addressNumber: String(formData.get('guest-address-number')).trim(),
-      complement: String(formData.get('guest-complement')).trim(),
+      name: fieldValue('guest-name'),
+      email: fieldValue('guest-email'),
+      phone: fieldValue('guest-phone').replace(/\D/g, ''),
+      fulfillmentType,
+      postalCode: fieldValue('guest-postal-code'),
+      street: fieldValue('guest-street'),
+      addressNumber: fieldValue('guest-address-number'),
+      complement: fieldValue('guest-complement'),
+      neighborhood: fieldValue('guest-neighborhood'),
+      city: fieldValue('guest-city'),
+      state: fieldValue('guest-state').toUpperCase(),
     }
 
-    setGuestNotice(
-      onGuestContinue(nextGuestInfo)
-        ? ''
-        : 'Não foi possível salvar seus dados temporários. Verifique o aviso de armazenamento e tente novamente.',
-    )
+    setIsSubmitting(true)
+    try {
+      setGuestNotice((await onGuestContinue(nextGuestInfo)) ?? '')
+    } catch (error) {
+      console.error('Falha ao enviar o pedido.', error)
+      setGuestNotice(
+        error instanceof Error
+          ? error.message
+          : 'Não foi possível enviar o pedido. Tente novamente.',
+      )
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -135,10 +156,14 @@ export function CheckoutCustomerOptions({
         <span className="checkout-panel-index">02 / COMPRA COMO VISITANTE</span>
         <h2>CONTINUE COMO VISITANTE</h2>
         <p className="checkout-panel-description">
-          Informe seus dados para preparar a entrega do pedido.
+          Informe seus dados e escolha entre receber o pedido ou retirá-lo.
         </p>
 
-        <form className="checkout-form guest-checkout-form" onSubmit={handleGuestSubmit}>
+        <form
+          className="checkout-form guest-checkout-form"
+          onSubmit={handleGuestSubmit}
+          aria-busy={isSubmitting}
+        >
           <label>
             Nome completo
             <input
@@ -146,6 +171,7 @@ export function CheckoutCustomerOptions({
               name="guest-name"
               autoComplete="name"
               minLength={2}
+              maxLength={150}
               defaultValue={guestInfo?.name ?? ''}
               required
             />
@@ -156,6 +182,7 @@ export function CheckoutCustomerOptions({
               type="email"
               name="guest-email"
               autoComplete="email"
+              maxLength={255}
               defaultValue={guestInfo?.email ?? ''}
               required
             />
@@ -176,62 +203,131 @@ export function CheckoutCustomerOptions({
               required
             />
           </label>
-          <label>
-            CEP
-            <input
-              type="text"
-              name="guest-postal-code"
-              autoComplete="postal-code"
-              inputMode="numeric"
-              placeholder="00000-000"
-              maxLength={9}
-              pattern="[0-9]{5}-?[0-9]{3}"
-              title="Informe um CEP válido com 8 números."
-              defaultValue={guestInfo?.postalCode ?? ''}
-              required
-            />
-          </label>
           <label className="guest-address-field">
-            Rua e avenida
-            <input
-              type="text"
-              name="guest-street"
-              autoComplete="street-address"
-              defaultValue={guestInfo?.street ?? ''}
+            Forma de recebimento
+            <select
+              name="guest-fulfillment-type"
+              value={fulfillmentType}
+              onChange={(event) =>
+                setFulfillmentType(
+                  event.target.value === 'PICKUP' ? 'PICKUP' : 'DELIVERY',
+                )
+              }
               required
-            />
+            >
+              <option value="DELIVERY">Entrega</option>
+              <option value="PICKUP">Retirada</option>
+            </select>
           </label>
-          <label>
-            Número
-            <input
-              type="text"
-              name="guest-address-number"
-              autoComplete="off"
-              defaultValue={guestInfo?.addressNumber ?? ''}
-              required
-            />
-          </label>
-          <label>
-            Complemento <span className="optional-field">(opcional)</span>
-            <input
-              type="text"
-              name="guest-complement"
-              autoComplete="address-line2"
-              defaultValue={guestInfo?.complement ?? ''}
-            />
-          </label>
-          <button type="submit" className="cart-primary-button">
-            IR PARA PAGAMENTO
+          {/* Disabled fields are omitted from FormData for pickup and preserve
+              their values if the user switches back to delivery. */}
+          <fieldset
+            className="guest-delivery-fields"
+            aria-label="Endereço de entrega"
+            hidden={fulfillmentType === 'PICKUP'}
+            disabled={fulfillmentType === 'PICKUP'}
+          >
+            <label>
+              CEP
+              <input
+                type="text"
+                name="guest-postal-code"
+                autoComplete="postal-code"
+                inputMode="numeric"
+                placeholder="00000-000"
+                maxLength={9}
+                pattern="[0-9]{5}-?[0-9]{3}"
+                title="Informe um CEP válido com 8 números."
+                defaultValue={guestInfo?.postalCode ?? ''}
+                required
+              />
+            </label>
+            <label className="guest-address-field">
+              Rua e avenida
+              <input
+                type="text"
+                name="guest-street"
+                autoComplete="street-address"
+                maxLength={150}
+                defaultValue={guestInfo?.street ?? ''}
+                required
+              />
+            </label>
+            <label>
+              Número
+              <input
+                type="text"
+                name="guest-address-number"
+                autoComplete="off"
+                maxLength={20}
+                defaultValue={guestInfo?.addressNumber ?? ''}
+                required
+              />
+            </label>
+            <label>
+              Complemento <span className="optional-field">(opcional)</span>
+              <input
+                type="text"
+                name="guest-complement"
+                autoComplete="address-line2"
+                maxLength={100}
+                defaultValue={guestInfo?.complement ?? ''}
+              />
+            </label>
+            <label>
+              Bairro
+              <input
+                type="text"
+                name="guest-neighborhood"
+                maxLength={100}
+                defaultValue={guestInfo?.neighborhood ?? ''}
+                required
+              />
+            </label>
+            <label>
+              Cidade
+              <input
+                type="text"
+                name="guest-city"
+                autoComplete="address-level2"
+                maxLength={100}
+                defaultValue={guestInfo?.city ?? ''}
+                required
+              />
+            </label>
+            <label>
+              Estado (UF)
+              <input
+                type="text"
+                name="guest-state"
+                autoComplete="address-level1"
+                maxLength={2}
+                pattern="[A-Za-z]{2}"
+                title="Informe a sigla de duas letras do estado."
+                defaultValue={guestInfo?.state ?? ''}
+                required
+              />
+            </label>
+          </fieldset>
+          <button
+            type="submit"
+            className="cart-primary-button"
+            disabled={isSubmitting}
+          >
+            {isSubmitting ? 'ENVIANDO PEDIDO...' : 'ENVIAR PEDIDO'}
           </button>
           {guestNotice && (
-            <p className="checkout-form-notice" role="status">
+            <p
+              className="checkout-form-notice checkout-form-error"
+              role="alert"
+            >
               {guestNotice}
             </p>
           )}
         </form>
         <p className="checkout-demo-note">
-          Protótipo: seus dados de entrega ficam salvos neste navegador por até
-          24 horas para continuar o checkout. Eles não são enviados a um servidor.
+          Os dados são enviados à API para validar e registrar o pedido. A
+          confirmação do pagamento ainda não é feita nesta etapa.
         </p>
       </div>
     </section>

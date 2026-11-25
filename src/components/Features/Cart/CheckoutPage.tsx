@@ -17,7 +17,7 @@ interface CheckoutPageProps {
   ) => void
   onRemove: (productId: string, selectedOption: string | null) => void
   guestInfo: GuestCheckoutInfo | null
-  onGuestContinue: (guestInfo: GuestCheckoutInfo) => boolean
+  onGuestContinue: (guestInfo: GuestCheckoutInfo) => Promise<string | null>
   onBackToStore: () => void
 }
 
@@ -68,7 +68,7 @@ export function CheckoutPage({
                 onChange={onPaymentMethodChange}
               />
               <div className="cart-total">
-                <span>TOTAL DO PEDIDO</span>
+                <span>SUBTOTAL ESTIMADO</span>
                 <strong>{formatCurrency(total)}</strong>
               </div>
             </div>
@@ -77,8 +77,9 @@ export function CheckoutPage({
               onGuestContinue={onGuestContinue}
             />
             <p className="checkout-notice">
-              Login/cadastro ainda não estão conectados. O checkout de visitante
-              segue para um pagamento demonstrativo, sem cobrança real.
+              O preço final é validado pela API. Atualmente o backend calcula o
+              frete como {formatCurrency(0)} para entrega e retirada; o total
+              confirmado aparecerá após o envio do pedido.
             </p>
             <div className="checkout-actions">
               <button

@@ -35,8 +35,13 @@ export function getCartTotal(
   items: CartItem[],
   paymentMethod: PaymentMethod,
 ): number {
-  return items.reduce(
-    (total, item) => total + getUnitPrice(item, paymentMethod) * item.quantity,
+  // Mantém a estimativa do carrinho no mesmo arredondamento por unidade usado
+  // pelo backend antes de multiplicar pela quantidade.
+  const totalInCents = items.reduce(
+    (total, item) =>
+      total + Math.round(getUnitPrice(item, paymentMethod) * 100) * item.quantity,
     0,
   )
+
+  return totalInCents / 100
 }

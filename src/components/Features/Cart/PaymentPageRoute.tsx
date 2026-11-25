@@ -1,13 +1,14 @@
 import { ArrowLeft, Copy } from 'lucide-react'
-import { useEffect, useState, type FormEvent } from 'react'
-import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, Navigate, useLocation } from 'react-router-dom'
+import { QRCodeSVG } from 'qrcode.react'
 import { formatCurrency } from '../../../utils/currency'
-import { getCartTotal, getUnitPrice, type PaymentMethod } from './cartTypes'
+import type {
+  ApiMoney,
+  ApiOrderResponse,
+} from '../../../services/order.service'
+import type { PaymentMethod } from './cartTypes'
 import { useCart } from './useCart'
-
-const TEST_SHIPPING_FEE = 20
-const PIX_TEST_CODE = 'PIX-TESTE-NAO-PAGAR-000000000000'
-const CARD_TEST_CODE = '4242'
 
 interface ConfirmationState {
   paymentMethod: PaymentMethod
@@ -16,6 +17,81 @@ interface ConfirmationState {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
+}
+
+function isApiMoney(value: unknown): value is ApiMoney {
+  return (
+    (typeof value === 'number' && Number.isFinite(value)) ||
+    (typeof value === 'string' &&
+      value.trim().length > 0 &&
+      Number.isFinite(Number(value)))
+  )
+}
+
+function isApiOrderResponse(value: unknown): value is ApiOrderResponse {
+  if (!isRecord(value)) return false
+
+  const isValidItem = (item: unknown) =>
+    isRecord(item) &&
+    typeof item.id === 'string' &&
+    typeof item.productId === 'string' &&
+    typeof item.productName === 'string' &&
+    Number.isSafeInteger(item.quantity) &&
+    Number(item.quantity) > 0 &&
+    isApiMoney(item.unitPrice) &&
+    (item.selectedOption === null || typeof item.selectedOption === 'string')
+
+  const isValidPayment = (payment: unknown) =>
+    isRecord(payment) &&
+    typeof payment.id === 'string' &&
+    (payment.method === 'PIX' || payment.method === 'CREDIT_CARD') &&
+    typeof payment.status === 'string' &&
+    isApiMoney(payment.amount) &&
+    (payment.pixQrCodeData === null ||
+      typeof payment.pixQrCodeData === 'string') &&
+    (payment.pixExpiresAt === null ||
+      typeof payment.pixExpiresAt === 'string')
+
+  return (
+    typeof value.id === 'string' &&
+    typeof value.customerName === 'string' &&
+    typeof value.customerEmail === 'string' &&
+    typeof value.customerPhone === 'string' &&
+    (value.fulfillmentType === 'DELIVERY' ||
+      value.fulfillmentType === 'PICKUP') &&
+    typeof value.status === 'string' &&
+    isApiMoney(value.subtotal) &&
+    isApiMoney(value.shippingCost) &&
+    isApiMoney(value.totalValue) &&
+    (value.deliveryZipCode === null ||
+      typeof value.deliveryZipCode === 'string') &&
+    (value.deliveryStreet === null ||
+      typeof value.deliveryStreet === 'string') &&
+    (value.deliveryNumber === null ||
+      typeof value.deliveryNumber === 'string') &&
+    (value.deliveryComplement === null ||
+      typeof value.deliveryComplement === 'string') &&
+    (value.deliveryNeighborhood === null ||
+      typeof value.deliveryNeighborhood === 'string') &&
+    (value.deliveryCity === null || typeof value.deliveryCity === 'string') &&
+    (value.deliveryState === null || typeof value.deliveryState === 'string') &&
+    Array.isArray(value.items) &&
+    value.items.length > 0 &&
+    value.items.every(isValidItem) &&
+    Array.isArray(value.payments) &&
+    value.payments.length > 0 &&
+    value.payments.every(isValidPayment)
+  )
+}
+
+function isOrderRouteState(
+  value: unknown,
+): value is { order: ApiOrderResponse } {
+  return isRecord(value) && isApiOrderResponse(value.order)
+}
+
+function formatApiMoney(value: ApiMoney) {
+  return formatCurrency(typeof value === 'number' ? value : Number(value))
 }
 
 function isConfirmationState(value: unknown): value is ConfirmationState {
@@ -29,163 +105,137 @@ function isConfirmationState(value: unknown): value is ConfirmationState {
 }
 
 export function PaymentPageRoute() {
-  const { items, paymentMethod, guestInfo } = useCart()
-  const navigate = useNavigate()
+  const { state } = useLocation()
   const [copyNotice, setCopyNotice] = useState('')
-  const [cardNotice, setCardNotice] = useState('')
-  const subtotal = getCartTotal(items, paymentMethod)
-  const total = subtotal + TEST_SHIPPING_FEE
+  const routeState = isOrderRouteState(state) ? state : null
+  const order = routeState?.order
 
-  if (items.length === 0 || !guestInfo) {
+  if (!order) {
     return <Navigate to="/carrinho" replace />
   }
 
-  const confirmPayment = () => {
-    navigate('/pedido-confirmado', {
-      replace: true,
-      state: { paymentMethod, total } satisfies ConfirmationState,
-    })
-  }
+  const payment = order.payments[0]
+  const pixCode =
+    payment.method === 'PIX' && payment.pixQrCodeData
+      ? payment.pixQrCodeData
+      : null
 
   const handleCopyPix = async () => {
+    if (!pixCode) return
+
     try {
       if (!navigator.clipboard) {
         throw new Error('A área de transferência não está disponível.')
       }
-      await navigator.clipboard.writeText(PIX_TEST_CODE)
-      setCopyNotice('Código demonstrativo copiado.')
+      await navigator.clipboard.writeText(pixCode)
+      setCopyNotice('Código Pix copiado.')
     } catch (error) {
-      console.error(
-        'Não foi possível copiar o código Pix demonstrativo.',
-        error,
-      )
+      console.error('Não foi possível copiar o código Pix.', error)
       setCopyNotice(
-        'Não foi possível copiar. Selecione o texto demonstrativo acima para copiá-lo manualmente.',
+        'Não foi possível copiar. Selecione o texto acima para copiá-lo manualmente.',
       )
     }
-  }
-
-  const handleCardSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    const formData = new FormData(event.currentTarget)
-    if (formData.get('test-card-code') !== CARD_TEST_CODE) {
-      setCardNotice('Código inválido. Use 4242 para concluir a simulação.')
-      return
-    }
-    confirmPayment()
   }
 
   return (
     <main className="checkout-page">
       <div className="checkout-container payment-container">
-        <Link className="checkout-back payment-back" to="/carrinho">
-          <ArrowLeft size={17} /> VOLTAR AO CARRINHO
+        <Link className="checkout-back payment-back" to="/">
+          <ArrowLeft size={17} /> VOLTAR À LOJA
         </Link>
         <span className="section-index">
-          <i /> FINALIZAÇÃO DO PEDIDO
+          <i /> PEDIDO REGISTRADO
         </span>
-        <h1>PAGAMENTO.</h1>
+        <h1>SEU PEDIDO.</h1>
 
         <div className="payment-layout">
           <section className="payment-main">
             <div className="checkout-customer-panel payment-customer">
-              <span className="checkout-panel-index">ENTREGA</span>
-              <h2>{guestInfo.name}</h2>
+              <span className="checkout-panel-index">
+                {order.fulfillmentType === 'DELIVERY' ? 'ENTREGA' : 'RETIRADA'}
+              </span>
+              <h2>{order.customerName}</h2>
               <p>
-                {guestInfo.email} · {guestInfo.phone}
+                {order.customerEmail} · {order.customerPhone}
               </p>
-              <p>
-                {guestInfo.street}, {guestInfo.addressNumber}
-                {guestInfo.complement ? `, ${guestInfo.complement}` : ''} — CEP{' '}
-                {guestInfo.postalCode}
-              </p>
+              {order.fulfillmentType === 'DELIVERY' && (
+                <p>
+                  {order.deliveryStreet}, {order.deliveryNumber}
+                  {order.deliveryComplement
+                    ? `, ${order.deliveryComplement}`
+                    : ''}
+                  {' — '}
+                  {order.deliveryNeighborhood}, {order.deliveryCity} -{' '}
+                  {order.deliveryState} · CEP {order.deliveryZipCode}
+                </p>
+              )}
+              <p>Número do pedido: {order.id}</p>
             </div>
 
-            {paymentMethod === 'pix' ? (
+            {payment.method === 'PIX' ? (
               <section className="checkout-customer-panel payment-method-panel">
                 <span className="checkout-panel-index">PAGAMENTO VIA PIX</span>
-                <h2>PIX DEMONSTRATIVO</h2>
+                <h2>PIX DO PEDIDO</h2>
                 <p className="checkout-panel-description">
-                  Este QR visual e código são apenas placeholders. Não faça
-                  pagamentos reais.
+                  O pedido foi criado e o pagamento está{' '}
+                  {payment.status === 'PENDING'
+                    ? 'aguardando confirmação'
+                    : payment.status.toLowerCase()}
+                  . Esta página não confirma pagamentos; o status será atualizado
+                  pelo backend.
                 </p>
-                <div className="pix-payment-content">
-                  <div
-                    className="pix-placeholder"
-                    aria-label="QR Code fictício"
-                  >
-                    <span>QR</span>
-                    <small>DEMO</small>
+                {pixCode ? (
+                  <div className="pix-payment-content">
+                    <div className="pix-qr-code">
+                      <QRCodeSVG
+                        value={pixCode}
+                        size={180}
+                        level="M"
+                        includeMargin
+                        title="QR Code Pix do pedido"
+                      />
+                    </div>
+                    <div className="pix-code-area">
+                      <label htmlFor="pix-order-code">PIX COPIA E COLA</label>
+                      <textarea
+                        id="pix-order-code"
+                        value={pixCode}
+                        readOnly
+                        rows={4}
+                        onFocus={(event) => event.currentTarget.select()}
+                      />
+                      <button
+                        type="button"
+                        className="cart-secondary-button"
+                        onClick={handleCopyPix}
+                      >
+                        <Copy size={15} /> COPIAR CÓDIGO
+                      </button>
+                      {copyNotice && (
+                        <p className="payment-feedback" role="status">
+                          {copyNotice}
+                        </p>
+                      )}
+                    </div>
                   </div>
-                  <div className="pix-code-area">
-                    <label htmlFor="pix-test-code">
-                      PIX COPIA E COLA (FICTÍCIO)
-                    </label>
-                    <textarea
-                      id="pix-test-code"
-                      value={PIX_TEST_CODE}
-                      readOnly
-                      rows={3}
-                      onFocus={(event) => event.currentTarget.select()}
-                    />
-                    <button
-                      type="button"
-                      className="cart-secondary-button"
-                      onClick={handleCopyPix}
-                    >
-                      <Copy size={15} /> COPIAR CÓDIGO
-                    </button>
-                    {copyNotice && (
-                      <p className="payment-feedback" role="status">
-                        {copyNotice}
-                      </p>
-                    )}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="cart-primary-button payment-confirm-button"
-                  onClick={confirmPayment}
-                >
-                  CONFIRMAR PAGAMENTO (SIMULAÇÃO)
-                </button>
+                ) : (
+                  <p className="checkout-form-notice" role="status">
+                    A API não retornou o código Pix para este pedido. Consulte o
+                    backend antes de tentar enviar o pedido novamente.
+                  </p>
+                )}
               </section>
             ) : (
               <section className="checkout-customer-panel payment-method-panel">
                 <span className="checkout-panel-index">
                   PAGAMENTO VIA CARTÃO DE CRÉDITO
                 </span>
-                <h2>CARTÃO DE TESTE</h2>
+                <h2>PAGAMENTO PENDENTE</h2>
                 <p className="checkout-panel-description">
-                  Não informe dados reais de cartão. Este formulário não se
-                  conecta a um gateway e aceita somente o código fictício 4242.
+                  O pedido foi registrado. A cobrança por cartão ainda não está
+                  integrada no fluxo do frontend; não informe dados de cartão
+                  nesta etapa.
                 </p>
-                <form
-                  className="checkout-form card-test-form"
-                  onSubmit={handleCardSubmit}
-                >
-                  <label>
-                    Código do cartão de teste
-                    <input
-                      type="text"
-                      name="test-card-code"
-                      inputMode="numeric"
-                      autoComplete="off"
-                      maxLength={4}
-                      pattern="[0-9]{4}"
-                      placeholder="4242"
-                      required
-                    />
-                  </label>
-                  <button type="submit" className="cart-primary-button">
-                    CONFIRMAR PEDIDO (SIMULAÇÃO)
-                  </button>
-                  {cardNotice && (
-                    <p className="checkout-form-notice" role="alert">
-                      {cardNotice}
-                    </p>
-                  )}
-                </form>
               </section>
             )}
           </section>
@@ -193,34 +243,37 @@ export function PaymentPageRoute() {
           <aside className="checkout-customer-panel payment-order-summary">
             <span className="checkout-panel-index">RESUMO DO PEDIDO</span>
             <ul className="payment-order-items">
-              {items.map((item) => {
-                const unitPrice = getUnitPrice(item, paymentMethod)
-                return (
-                  <li key={`${item.product.id}-${item.selectedOption}`}>
-                    <span>
-                      {item.product.title} · {item.selectedOption} ×{' '}
-                      {item.quantity}
-                    </span>
-                    <strong>{formatCurrency(unitPrice * item.quantity)}</strong>
-                  </li>
-                )
-              })}
+              {order.items.map((item) => (
+                <li key={item.id}>
+                  <span>
+                    {item.productName}
+                    {item.selectedOption ? ` · ${item.selectedOption}` : ''} ×{' '}
+                    {item.quantity}
+                  </span>
+                  <strong>
+                    {formatApiMoney(
+                      Number(item.unitPrice) * item.quantity,
+                    )}
+                  </strong>
+                </li>
+              ))}
             </ul>
             <div className="payment-total-line">
               <span>Subtotal dos produtos</span>
-              <strong>{formatCurrency(subtotal)}</strong>
+              <strong>{formatApiMoney(order.subtotal)}</strong>
             </div>
             <div className="payment-total-line">
-              <span>Frete (simulação)</span>
-              <strong>{formatCurrency(TEST_SHIPPING_FEE)}</strong>
+              <span>Frete (calculado pela API)</span>
+              <strong>{formatApiMoney(order.shippingCost)}</strong>
             </div>
             <div className="payment-total-line payment-grand-total">
-              <span>TOTAL</span>
-              <strong>{formatCurrency(total)}</strong>
+              <span>TOTAL DO PEDIDO</span>
+              <strong>{formatApiMoney(order.totalValue)}</strong>
             </div>
-            <p className="checkout-demo-note">
-              Frete fixo de teste. O cálculo por CEP será conectado futuramente.
-            </p>
+            <div className="payment-total-line">
+              <span>Status</span>
+              <strong>{order.status}</strong>
+            </div>
           </aside>
         </div>
       </div>
