@@ -19,6 +19,13 @@ export const createProductSchema = z
 
     priceCreditCard: z.number().positive().max(99999999.99).optional(),
 
+    weightInGrams: z
+      .number()
+      .int('O peso deve ser informado em gramas inteiras.')
+      .positive('O peso deve ser maior que zero.')
+      .nullable()
+      .optional(),
+
     imageUrl: z.url('A URL da imagem deve ser válida.').nullable().optional(),
 
     options: z.array(z.string().trim().min(1).max(50)).default([]),
@@ -51,6 +58,13 @@ export const updateProductSchema = z
     pricePix: z.number().positive().max(99999999.99).optional(),
 
     priceCreditCard: z.number().positive().max(99999999.99).optional(),
+
+    weightInGrams: z
+      .number()
+      .int('O peso deve ser informado em gramas inteiras.')
+      .positive('O peso deve ser maior que zero.')
+      .nullable()
+      .optional(),
 
     imageUrl: z.url('A URL da imagem deve ser válida.').nullable(),
 

@@ -65,6 +65,7 @@ model Product {
   description     String   @db.Text
   pricePix        Decimal? @db.Decimal(10, 2)
   priceCreditCard Decimal? @db.Decimal(10, 2)
+  weightInGrams   Int?
   imageUrl        String?  @db.Text
   options         String[] @default([])
   isActive        Boolean  @default(true)

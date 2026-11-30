@@ -73,6 +73,7 @@ export async function createProduct(data: CreateProductInput) {
       description: data.description,
       pricePix: data.pricePix,
       priceCreditCard: data.priceCreditCard,
+      weightInGrams: data.weightInGrams ?? null,
       imageUrl: data.imageUrl,
       options: data.options,
       isAvailable: data.isAvailable ?? true,
@@ -116,6 +117,10 @@ export async function updateProduct(id: string, data: UpdateProductInput) {
       description: data.description,
       pricePix: data.pricePix ?? null,
       priceCreditCard: data.priceCreditCard ?? null,
+      weightInGrams:
+        data.weightInGrams === undefined
+          ? existingProduct.weightInGrams
+          : data.weightInGrams,
       imageUrl: data.imageUrl,
       options: data.options,
       isAvailable: data.isAvailable ?? existingProduct.isAvailable,
