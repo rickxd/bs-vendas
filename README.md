@@ -41,7 +41,6 @@ export default defineConfig([
     },
   },
 ])
-
 ```
 
 You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
@@ -71,5 +70,15 @@ export default defineConfig([
     },
   },
 ])
-
 ```
+
+## Área do cliente
+
+O cadastro de contas, sessões e endereços usa tabelas novas no banco. Com
+`DATABASE_URL` configurada no ambiente da API, aplique as migrations executando
+`npm exec prisma -- migrate deploy` dentro de `api/`.
+
+Configure `FRONTEND_ORIGIN` com a origem exata do frontend. A sessão usa cookie
+`HttpOnly` com `SameSite=Lax`, então frontend e API devem estar no mesmo site.
+Verificação de e-mail e recuperação de senha ainda dependem da configuração de
+um serviço de e-mail transacional.

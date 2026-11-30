@@ -5,11 +5,14 @@ import categoryRoutes from './routes/category.routes.js'
 import orderRoutes from './routes/order.routes.js'
 import productRoutes from './routes/product.routes.js'
 import redeWebhookRoutes from './routes/rede-webhook.routes.js'
+import authRoutes from './routes/auth.routes.js'
+import customerAddressRoutes from './routes/customer-address.routes.js'
 
 const app = express()
 const PORT = 3000
 
-app.use(cors())
+const frontendOrigin = process.env.FRONTEND_ORIGIN ?? 'http://localhost:5173'
+app.use(cors({ origin: frontendOrigin, credentials: true }))
 app.use(express.json())
 
 app.get('/', (req, res) => {
@@ -37,6 +40,8 @@ app.use('/categories', categoryRoutes)
 // })
 
 app.use('/products', productRoutes)
+app.use('/auth', authRoutes)
+app.use('/account/addresses', customerAddressRoutes)
 app.use('/orders', orderRoutes)
 app.use('/webhooks/rede', redeWebhookRoutes)
 app.use(errorHandler)

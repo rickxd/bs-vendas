@@ -4,6 +4,7 @@ import { prisma } from '../lib/prisma.js'
 import type { CreateOrderInput } from '../schemas/order.schema.js'
 import { AppError } from '../utils/app-error.js'
 import { createRedePix } from './rede/rede-pix.service.js'
+import type { AuthenticatedCustomer } from './auth.service.js'
 
 function getEffectivePrice(
   pricePix: { toNumber(): number } | null,
@@ -92,7 +93,10 @@ async function validateOrderItems(
   })
 }
 
-export async function createOrder(data: CreateOrderInput) {
+export async function createOrder(
+  data: CreateOrderInput,
+  customer?: AuthenticatedCustomer,
+) {
   const order = await prisma.$transaction(async (tx) => {
     const validatedItems = await validateOrderItems(
       tx,
@@ -115,9 +119,10 @@ export async function createOrder(data: CreateOrderInput) {
 
     const order = await tx.order.create({
       data: {
-        customerName: data.customerName,
-        customerEmail: data.customerEmail,
-        customerPhone: data.customerPhone,
+        customerId: customer?.id ?? null,
+        customerName: customer?.name ?? data.customerName,
+        customerEmail: customer?.email ?? data.customerEmail,
+        customerPhone: customer?.phone ?? data.customerPhone,
 
         fulfillmentType: data.fulfillmentType,
 
@@ -200,6 +205,59 @@ export async function createOrder(data: CreateOrderInput) {
     }
   }
 
+  return order
+}
+
+const customerOrderSelection = {
+  id: true,
+  customerName: true,
+  customerEmail: true,
+  fulfillmentType: true,
+  status: true,
+  subtotal: true,
+  shippingCost: true,
+  totalValue: true,
+  deliveryZipCode: true,
+  deliveryStreet: true,
+  deliveryNumber: true,
+  deliveryComplement: true,
+  deliveryNeighborhood: true,
+  deliveryCity: true,
+  deliveryState: true,
+  createdAt: true,
+  items: {
+    select: {
+      id: true,
+      productName: true,
+      quantity: true,
+      unitPrice: true,
+      selectedOption: true,
+    },
+  },
+  payments: {
+    select: {
+      method: true,
+      status: true,
+      amount: true,
+    },
+  },
+} satisfies Prisma.OrderSelect
+
+export async function listCustomerOrders(customerId: string) {
+  return prisma.order.findMany({
+    where: { customerId },
+    select: customerOrderSelection,
+    orderBy: { createdAt: 'desc' },
+  })
+}
+
+export async function getCustomerOrder(customerId: string, orderId: string) {
+  const order = await prisma.order.findFirst({
+    where: { id: orderId, customerId },
+    select: customerOrderSelection,
+  })
+
+  if (!order) throw new AppError(404, 'Pedido não encontrado.')
   return order
 }
 

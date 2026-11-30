@@ -1,58 +1,93 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
+import {
+  getCustomerAddresses,
+  type CustomerAddress,
+} from '../../../services/customer.service'
+import { CustomerAccountForm } from '../Account/CustomerAccountForm'
+import { useAuth } from '../Account/useAuth'
 import type { GuestCheckoutInfo } from './guestCheckoutTypes'
-
-type AccountMode = 'login' | 'register'
 
 interface CheckoutCustomerOptionsProps {
   guestInfo: GuestCheckoutInfo | null
   onGuestContinue: (guestInfo: GuestCheckoutInfo) => Promise<string | null>
 }
 
-function preventSubmission(event: FormEvent<HTMLFormElement>) {
-  event.preventDefault()
-}
-
 export function CheckoutCustomerOptions({
   guestInfo,
   onGuestContinue,
 }: CheckoutCustomerOptionsProps) {
-  const [accountMode, setAccountMode] = useState<AccountMode>('login')
-  const [accountNotice, setAccountNotice] = useState('')
+  const { customer } = useAuth()
+  const [addressData, setAddressData] = useState<{
+    customerId: string
+    addresses: CustomerAddress[]
+  } | null>(null)
+  const [selectedAddressId, setSelectedAddressId] = useState('')
+  const [addressNotice, setAddressNotice] = useState('')
   const [guestNotice, setGuestNotice] = useState('')
-  const [fulfillmentType, setFulfillmentType] =
-    useState<GuestCheckoutInfo['fulfillmentType']>(
-      guestInfo?.fulfillmentType ?? 'DELIVERY',
-    )
+  const [fulfillmentType, setFulfillmentType] = useState<
+    GuestCheckoutInfo['fulfillmentType']
+  >(guestInfo?.fulfillmentType ?? 'DELIVERY')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const handleAccountSubmit = (event: FormEvent<HTMLFormElement>) => {
-    preventSubmission(event)
-    setAccountNotice(
-      accountMode === 'login'
-        ? 'Os dados foram validados neste formulário, mas o login ainda não está conectado.'
-        : 'Os dados foram validados neste formulário, mas o cadastro ainda não está conectado.',
-    )
-  }
+  useEffect(() => {
+    let isMounted = true
+    if (!customer) return
+
+    getCustomerAddresses()
+      .then((savedAddresses) => {
+        if (!isMounted) return
+        setAddressData({ customerId: customer.id, addresses: savedAddresses })
+        const defaultAddress =
+          savedAddresses.find((address) => address.isDefault) ??
+          savedAddresses[0]
+        setSelectedAddressId(defaultAddress?.id ?? '')
+      })
+      .catch((error: unknown) => {
+        if (!isMounted) return
+        console.error('Falha ao carregar os endereços salvos.', error)
+        setAddressNotice(
+          error instanceof Error
+            ? error.message
+            : 'Não foi possível carregar os endereços salvos.',
+        )
+      })
+
+    return () => {
+      isMounted = false
+    }
+  }, [customer])
+
+  const addresses =
+    addressData && addressData.customerId === customer?.id
+      ? addressData.addresses
+      : []
+  const selectedAddress = addresses.find(
+    (address) => address.id === selectedAddressId,
+  )
 
   const handleGuestSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    preventSubmission(event)
+    event.preventDefault()
     if (isSubmitting) return
 
     const formData = new FormData(event.currentTarget)
-    const fieldValue = (name: string) =>
-      String(formData.get(name) ?? '').trim()
+    const fieldValue = (name: string) => String(formData.get(name) ?? '').trim()
+    const savedAddressId = String(formData.get('saved-address') ?? '')
+    const savedAddress = addresses.find(
+      (address) => address.id === savedAddressId,
+    )
     const nextGuestInfo: GuestCheckoutInfo = {
-      name: fieldValue('guest-name'),
-      email: fieldValue('guest-email'),
-      phone: fieldValue('guest-phone').replace(/\D/g, ''),
+      name: customer?.name ?? fieldValue('guest-name'),
+      email: customer?.email ?? fieldValue('guest-email'),
+      phone: customer?.phone ?? fieldValue('guest-phone').replace(/\D/g, ''),
       fulfillmentType,
-      postalCode: fieldValue('guest-postal-code'),
-      street: fieldValue('guest-street'),
-      addressNumber: fieldValue('guest-address-number'),
-      complement: fieldValue('guest-complement'),
-      neighborhood: fieldValue('guest-neighborhood'),
-      city: fieldValue('guest-city'),
-      state: fieldValue('guest-state').toUpperCase(),
+      postalCode: savedAddress?.zipCode ?? fieldValue('guest-postal-code'),
+      street: savedAddress?.street ?? fieldValue('guest-street'),
+      addressNumber: savedAddress?.number ?? fieldValue('guest-address-number'),
+      complement: savedAddress?.complement ?? fieldValue('guest-complement'),
+      neighborhood:
+        savedAddress?.neighborhood ?? fieldValue('guest-neighborhood'),
+      city: savedAddress?.city ?? fieldValue('guest-city'),
+      state: savedAddress?.state ?? fieldValue('guest-state').toUpperCase(),
     }
 
     setIsSubmitting(true)
@@ -71,138 +106,97 @@ export function CheckoutCustomerOptions({
   }
 
   return (
-    <section className="checkout-customer-options" aria-label="Identificação do cliente">
-      <div className="checkout-customer-panel">
-        <span className="checkout-panel-index">01 / CLIENTE CADASTRADO</span>
-        <h2>ENTRE NA SUA CONTA</h2>
-        <p className="checkout-panel-description">
-          Acesse sua conta ou crie um cadastro para continuar.
-        </p>
-
-        <div className="account-mode-switch" aria-label="Escolha uma opção">
-          <button
-            type="button"
-            className={accountMode === 'login' ? 'active' : ''}
-            aria-pressed={accountMode === 'login'}
-            onClick={() => {
-              setAccountMode('login')
-              setAccountNotice('')
-            }}
-          >
-            ENTRAR
-          </button>
-          <button
-            type="button"
-            className={accountMode === 'register' ? 'active' : ''}
-            aria-pressed={accountMode === 'register'}
-            onClick={() => {
-              setAccountMode('register')
-              setAccountNotice('')
-            }}
-          >
-            CRIAR CONTA
-          </button>
-        </div>
-
-        <form className="checkout-form" onSubmit={handleAccountSubmit}>
-          {accountMode === 'register' && (
-            <label>
-              Nome completo
-              <input
-                type="text"
-                name="account-name"
-                autoComplete="name"
-                minLength={2}
-                required
-              />
-            </label>
-          )}
-          <label>
-            E-mail
-            <input
-              type="email"
-              name="account-email"
-              autoComplete="email"
-              required
-            />
-          </label>
-          <label>
-            Senha
-            <input
-              type="password"
-              name="account-password"
-              autoComplete={
-                accountMode === 'login' ? 'current-password' : 'new-password'
-              }
-              minLength={8}
-              required
-            />
-          </label>
-          <button type="submit" className="cart-primary-button">
-            {accountMode === 'login' ? 'ENTRAR' : 'CRIAR CONTA'}
-          </button>
-          {accountNotice && (
-            <p className="checkout-form-notice" role="status">
-              {accountNotice}
-            </p>
-          )}
-        </form>
-        <p className="checkout-demo-note">
-          A autenticação ainda não está disponível. Os dados não são enviados.
-        </p>
-      </div>
+    <section
+      className="checkout-customer-options"
+      aria-label="Identificação do cliente"
+    >
+      <CustomerAccountForm />
 
       <div className="checkout-customer-panel">
-        <span className="checkout-panel-index">02 / COMPRA COMO VISITANTE</span>
-        <h2>CONTINUE COMO VISITANTE</h2>
+        <span className="checkout-panel-index">
+          02 / {customer ? 'ENDEREÇO E ENTREGA' : 'COMPRA COMO VISITANTE'}
+        </span>
+        <h2>{customer ? 'FINALIZE SEU PEDIDO' : 'CONTINUE COMO VISITANTE'}</h2>
         <p className="checkout-panel-description">
-          Informe seus dados e escolha entre receber o pedido ou retirá-lo.
+          {customer
+            ? 'Use um endereço salvo ou informe os dados de entrega.'
+            : 'Informe seus dados e escolha entre receber o pedido ou retirá-lo.'}
         </p>
 
         <form
+          key={selectedAddress?.id ?? 'manual-address'}
           className="checkout-form guest-checkout-form"
           onSubmit={handleGuestSubmit}
           aria-busy={isSubmitting}
         >
-          <label>
-            Nome completo
-            <input
-              type="text"
-              name="guest-name"
-              autoComplete="name"
-              minLength={2}
-              maxLength={150}
-              defaultValue={guestInfo?.name ?? ''}
-              required
-            />
-          </label>
-          <label>
-            E-mail
-            <input
-              type="email"
-              name="guest-email"
-              autoComplete="email"
-              maxLength={255}
-              defaultValue={guestInfo?.email ?? ''}
-              required
-            />
-          </label>
-          <label>
-            Telefone
-            <input
-              type="tel"
-              name="guest-phone"
-              autoComplete="tel"
-              inputMode="numeric"
-              placeholder="11987654321"
-              minLength={10}
-              maxLength={11}
-              pattern="[0-9]{10,11}"
-              title="Informe o DDD e o número do telefone, somente com números."
-              defaultValue={guestInfo?.phone ?? ''}
-              required
-            />
-          </label>
+          {!customer && (
+            <>
+              <label>
+                Nome completo
+                <input
+                  type="text"
+                  name="guest-name"
+                  autoComplete="name"
+                  minLength={2}
+                  maxLength={150}
+                  defaultValue={guestInfo?.name ?? ''}
+                  required
+                />
+              </label>
+              <label>
+                E-mail
+                <input
+                  type="email"
+                  name="guest-email"
+                  autoComplete="email"
+                  maxLength={255}
+                  defaultValue={guestInfo?.email ?? ''}
+                  required
+                />
+              </label>
+              <label>
+                Telefone
+                <input
+                  type="tel"
+                  name="guest-phone"
+                  autoComplete="tel"
+                  inputMode="numeric"
+                  placeholder="11987654321"
+                  minLength={10}
+                  maxLength={11}
+                  pattern="[0-9]{10,11}"
+                  title="Informe o DDD e o número do telefone, somente com números."
+                  defaultValue={guestInfo?.phone ?? ''}
+                  required
+                />
+              </label>
+            </>
+          )}
+          {customer && addresses.length > 0 && (
+            <label className="guest-address-field">
+              Endereço salvo
+              <select
+                name="saved-address"
+                value={selectedAddressId}
+                onChange={(event) => setSelectedAddressId(event.target.value)}
+              >
+                {addresses.map((address) => (
+                  <option key={address.id} value={address.id}>
+                    {address.label} — {address.street}, {address.number}
+                  </option>
+                ))}
+                <option value="">Informar outro endereço</option>
+              </select>
+            </label>
+          )}
+          {addressNotice && (
+            <p
+              className="checkout-form-notice checkout-form-error"
+              role="alert"
+            >
+              {addressNotice}
+            </p>
+          )}
           <label className="guest-address-field">
             Forma de recebimento
             <select
@@ -219,13 +213,11 @@ export function CheckoutCustomerOptions({
               <option value="PICKUP">Retirada</option>
             </select>
           </label>
-          {/* Disabled fields are omitted from FormData for pickup and preserve
-              their values if the user switches back to delivery. */}
           <fieldset
             className="guest-delivery-fields"
             aria-label="Endereço de entrega"
             hidden={fulfillmentType === 'PICKUP'}
-            disabled={fulfillmentType === 'PICKUP'}
+            disabled={fulfillmentType === 'PICKUP' || Boolean(selectedAddress)}
           >
             <label>
               CEP
@@ -238,7 +230,9 @@ export function CheckoutCustomerOptions({
                 maxLength={9}
                 pattern="[0-9]{5}-?[0-9]{3}"
                 title="Informe um CEP válido com 8 números."
-                defaultValue={guestInfo?.postalCode ?? ''}
+                defaultValue={
+                  selectedAddress?.zipCode ?? guestInfo?.postalCode ?? ''
+                }
                 required
               />
             </label>
@@ -249,7 +243,9 @@ export function CheckoutCustomerOptions({
                 name="guest-street"
                 autoComplete="street-address"
                 maxLength={150}
-                defaultValue={guestInfo?.street ?? ''}
+                defaultValue={
+                  selectedAddress?.street ?? guestInfo?.street ?? ''
+                }
                 required
               />
             </label>
@@ -260,7 +256,9 @@ export function CheckoutCustomerOptions({
                 name="guest-address-number"
                 autoComplete="off"
                 maxLength={20}
-                defaultValue={guestInfo?.addressNumber ?? ''}
+                defaultValue={
+                  selectedAddress?.number ?? guestInfo?.addressNumber ?? ''
+                }
                 required
               />
             </label>
@@ -271,7 +269,9 @@ export function CheckoutCustomerOptions({
                 name="guest-complement"
                 autoComplete="address-line2"
                 maxLength={100}
-                defaultValue={guestInfo?.complement ?? ''}
+                defaultValue={
+                  selectedAddress?.complement ?? guestInfo?.complement ?? ''
+                }
               />
             </label>
             <label>
@@ -280,7 +280,9 @@ export function CheckoutCustomerOptions({
                 type="text"
                 name="guest-neighborhood"
                 maxLength={100}
-                defaultValue={guestInfo?.neighborhood ?? ''}
+                defaultValue={
+                  selectedAddress?.neighborhood ?? guestInfo?.neighborhood ?? ''
+                }
                 required
               />
             </label>
@@ -291,7 +293,7 @@ export function CheckoutCustomerOptions({
                 name="guest-city"
                 autoComplete="address-level2"
                 maxLength={100}
-                defaultValue={guestInfo?.city ?? ''}
+                defaultValue={selectedAddress?.city ?? guestInfo?.city ?? ''}
                 required
               />
             </label>
@@ -304,7 +306,7 @@ export function CheckoutCustomerOptions({
                 maxLength={2}
                 pattern="[A-Za-z]{2}"
                 title="Informe a sigla de duas letras do estado."
-                defaultValue={guestInfo?.state ?? ''}
+                defaultValue={selectedAddress?.state ?? guestInfo?.state ?? ''}
                 required
               />
             </label>
@@ -326,8 +328,9 @@ export function CheckoutCustomerOptions({
           )}
         </form>
         <p className="checkout-demo-note">
-          Os dados são enviados à API para validar e registrar o pedido. A
-          confirmação do pagamento ainda não é feita nesta etapa.
+          {customer
+            ? 'O pedido ficará vinculado à sua conta e poderá ser consultado no histórico.'
+            : 'Os dados são enviados à API para validar e registrar o pedido como visitante.'}
         </p>
       </div>
     </section>

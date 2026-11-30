@@ -1,5 +1,6 @@
 import { ArrowUpRight, Menu, X } from 'lucide-react'
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 
 interface HeaderProps {
   cartCount: number
@@ -10,6 +11,7 @@ const navigation = [
   { label: 'Início', href: '/' },
   { label: 'Produtos', href: '/catalogo' },
   { label: 'Sobre o modelo', href: '/#medidas' },
+  { label: 'Minha conta', href: '/minha-conta' },
 ]
 
 export function Header({ cartCount, onCartOpen }: HeaderProps) {
@@ -30,15 +32,25 @@ export function Header({ cartCount, onCartOpen }: HeaderProps) {
         </a>
 
         <div className="hidden items-center gap-8 md:flex">
-          {navigation.map((item) => (
-            <a
-              key={item.href}
-              href={item.href}
-              className="text-muted-foreground hover:text-primary text-sm font-medium transition-colors"
-            >
-              {item.label}
-            </a>
-          ))}
+          {navigation.map((item) =>
+            item.href.startsWith('/#') ? (
+              <a
+                key={item.href}
+                href={item.href}
+                className="text-muted-foreground hover:text-primary text-sm font-medium transition-colors"
+              >
+                {item.label}
+              </a>
+            ) : (
+              <Link
+                key={item.href}
+                to={item.href}
+                className="text-muted-foreground hover:text-primary text-sm font-medium transition-colors"
+              >
+                {item.label}
+              </Link>
+            ),
+          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -88,17 +100,29 @@ export function Header({ cartCount, onCartOpen }: HeaderProps) {
           className="border-border bg-background border-t px-5 py-3 sm:px-8 md:hidden"
         >
           <div className="mx-auto flex max-w-7xl flex-col">
-            {navigation.map((item) => (
-              <a
-                key={item.href}
-                href={item.href}
-                onClick={() => setMenuOpen(false)}
-                className="text-muted-foreground hover:text-primary flex items-center justify-between py-3 text-sm font-medium transition-colors"
-              >
-                {item.label}
-                <ArrowUpRight size={17} aria-hidden="true" />
-              </a>
-            ))}
+            {navigation.map((item) =>
+              item.href.startsWith('/#') ? (
+                <a
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setMenuOpen(false)}
+                  className="text-muted-foreground hover:text-primary flex items-center justify-between py-3 text-sm font-medium transition-colors"
+                >
+                  {item.label}
+                  <ArrowUpRight size={17} aria-hidden="true" />
+                </a>
+              ) : (
+                <Link
+                  key={item.href}
+                  to={item.href}
+                  onClick={() => setMenuOpen(false)}
+                  className="text-muted-foreground hover:text-primary flex items-center justify-between py-3 text-sm font-medium transition-colors"
+                >
+                  {item.label}
+                  <ArrowUpRight size={17} aria-hidden="true" />
+                </Link>
+              ),
+            )}
           </div>
         </nav>
       )}

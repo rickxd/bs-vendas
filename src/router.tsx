@@ -1,5 +1,6 @@
 import { createBrowserRouter } from 'react-router-dom'
 import { CartPageRoute } from './components/Features/Cart/CartPageRoute'
+import { AccountPageRoute } from './components/Features/Account/AccountPageRoute'
 import {
   OrderConfirmationRoute,
   PaymentPageRoute,
@@ -31,6 +32,14 @@ export const router = createBrowserRouter([
       {
         path: '/pedido-confirmado',
         element: <OrderConfirmationRoute />,
+      },
+      {
+        path: '/minha-conta',
+        element: <AccountPageRoute />,
+      },
+      {
+        path: '/minha-conta/pedidos/:orderId',
+        element: <AccountPageRoute />,
       },
     ],
   },

@@ -1,5 +1,15 @@
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000'
 
+export class ApiError extends Error {
+  public readonly status: number
+
+  constructor(status: number, message: string) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
@@ -42,6 +52,7 @@ export async function apiFetch<T>(
 ): Promise<T> {
   const response = await fetch(`${API_URL}${endpoint}`, {
     ...options,
+    credentials: options?.credentials ?? 'include',
     headers: {
       'Content-Type': 'application/json',
       ...options?.headers,
@@ -49,8 +60,9 @@ export async function apiFetch<T>(
   })
 
   if (!response.ok) {
-    throw new Error(await getErrorMessage(response))
+    throw new ApiError(response.status, await getErrorMessage(response))
   }
 
+  if (response.status === 204) return undefined as T
   return response.json() as Promise<T>
 }
