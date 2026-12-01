@@ -1,12 +1,13 @@
 import cors from 'cors'
 import express from 'express'
 import { errorHandler } from './middlewares/error-handler.js'
+import authRoutes from './routes/auth.routes.js'
 import categoryRoutes from './routes/category.routes.js'
+import customerAddressRoutes from './routes/customer-address.routes.js'
+import melhorEnvioRoutes from './routes/melhor-envio.routes.js'
 import orderRoutes from './routes/order.routes.js'
 import productRoutes from './routes/product.routes.js'
 import redeWebhookRoutes from './routes/rede-webhook.routes.js'
-import authRoutes from './routes/auth.routes.js'
-import customerAddressRoutes from './routes/customer-address.routes.js'
 
 const app = express()
 const PORT = 3000
@@ -44,6 +45,7 @@ app.use('/auth', authRoutes)
 app.use('/account/addresses', customerAddressRoutes)
 app.use('/orders', orderRoutes)
 app.use('/webhooks/rede', redeWebhookRoutes)
+app.use('/integrations/melhor-envio', melhorEnvioRoutes)
 app.use(errorHandler)
 
 app.listen(PORT, () => {
