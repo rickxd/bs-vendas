@@ -1,5 +1,13 @@
 import { randomBytes } from 'node:crypto'
 
+export interface MelhorEnvioTokenResponse {
+  access_token: string
+  refresh_token: string
+  expires_in: number
+  token_type?: string
+  scope?: string
+}
+
 export function getMelhorEnvioConfig() {
   const clientId = process.env.MELHOR_ENVIO_CLIENT_ID
   const clientSecret = process.env.MELHOR_ENVIO_CLIENT_SECRET
@@ -50,7 +58,9 @@ export function validateMelhorEnvioState(state: string): boolean {
   return expiration !== undefined && expiration > Date.now()
 }
 
-export async function exchangeMelhorEnvioCode(code: string) {
+export async function exchangeMelhorEnvioCode(
+  code: string,
+): Promise<MelhorEnvioTokenResponse> {
   const config = getMelhorEnvioConfig()
   const userAgent = process.env.MELHOR_ENVIO_USER_AGENT
 
@@ -74,12 +84,30 @@ export async function exchangeMelhorEnvioCode(code: string) {
     }),
   })
 
-  const data = await response.json()
+  const data: unknown = await response.json().catch(() => null)
 
   if (!response.ok) {
     console.error('Erro na autorização do Melhor Envio:', response.status)
+
     throw new Error('Não foi possível obter os tokens do Melhor Envio.')
   }
 
-  return data
+  if (
+    typeof data !== 'object' ||
+    data === null ||
+    !('access_token' in data) ||
+    !('refresh_token' in data) ||
+    !('expires_in' in data) ||
+    typeof data.access_token !== 'string' ||
+    !data.access_token ||
+    typeof data.refresh_token !== 'string' ||
+    !data.refresh_token ||
+    typeof data.expires_in !== 'number' ||
+    !Number.isSafeInteger(data.expires_in) ||
+    data.expires_in <= 0
+  ) {
+    throw new Error('Resposta de autorização do Melhor Envio inválida.')
+  }
+
+  return data as MelhorEnvioTokenResponse
 }
