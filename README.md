@@ -82,3 +82,9 @@ Configure `FRONTEND_ORIGIN` com a origem exata do frontend. A sessão usa cookie
 `HttpOnly` com `SameSite=Lax`, então frontend e API devem estar no mesmo site.
 Verificação de e-mail e recuperação de senha ainda dependem da configuração de
 um serviço de e-mail transacional.
+
+Em produção, defina `NODE_ENV=production`, configure `FRONTEND_ORIGIN` como a
+origem HTTPS exata (sem caminho ou barra final), `REDE_BASE_URL` e
+`REDE_TOKEN_URL` com HTTPS e `VITE_API_URL` com uma URL HTTPS da API ou um
+caminho relativo servido pelo mesmo domínio. A API e o frontend recusam
+configurações HTTP em produção.

@@ -111,3 +111,63 @@ export async function exchangeMelhorEnvioCode(
 
   return data as MelhorEnvioTokenResponse
 }
+
+export async function refreshMelhorEnvioToken(
+  refreshToken: string,
+): Promise<MelhorEnvioTokenResponse> {
+  const config = getMelhorEnvioConfig()
+  const userAgent = process.env.MELHOR_ENVIO_USER_AGENT
+
+  if (!userAgent) {
+    throw new Error('User-Agent do Melhor Envio não configurado.')
+  }
+
+  if (!refreshToken) {
+    throw new Error('Refresh token do Melhor Envio não informado.')
+  }
+
+  const response = await fetch(`${config.apiUrl}/oauth/token`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      'User-Agent': userAgent,
+    },
+    body: JSON.stringify({
+      grant_type: 'refresh_token',
+      client_id: config.clientId,
+      client_secret: config.clientSecret,
+      refresh_token: refreshToken,
+    }),
+  })
+
+  const data: unknown = await response.json().catch(() => null)
+
+  if (!response.ok) {
+    console.error(
+      'Erro na renovação do token do Melhor Envio:',
+      response.status,
+    )
+
+    throw new Error('Não foi possível renovar os tokens do Melhor Envio.')
+  }
+
+  if (
+    typeof data !== 'object' ||
+    data === null ||
+    !('access_token' in data) ||
+    !('refresh_token' in data) ||
+    !('expires_in' in data) ||
+    typeof data.access_token !== 'string' ||
+    !data.access_token ||
+    typeof data.refresh_token !== 'string' ||
+    !data.refresh_token ||
+    typeof data.expires_in !== 'number' ||
+    !Number.isSafeInteger(data.expires_in) ||
+    data.expires_in <= 0
+  ) {
+    throw new Error('Resposta de renovação do Melhor Envio inválida.')
+  }
+
+  return data as MelhorEnvioTokenResponse
+}

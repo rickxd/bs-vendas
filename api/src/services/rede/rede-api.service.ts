@@ -1,4 +1,5 @@
 import { getRedeAccessToken } from './rede-auth.service.js'
+import { getRedeBaseUrl } from '../../utils/security-config.js'
 
 interface RedeRequestOptions {
   method: 'GET' | 'POST' | 'PUT'
@@ -9,11 +10,7 @@ export async function redeRequest<T>(
   path: string,
   options: RedeRequestOptions,
 ): Promise<T> {
-  const baseUrl = process.env.REDE_BASE_URL
-
-  if (!baseUrl) {
-    throw new Error('REDE_BASE_URL não foi configurada.')
-  }
+  const baseUrl = getRedeBaseUrl()
 
   const accessToken = await getRedeAccessToken()
 
@@ -43,11 +40,6 @@ export async function redeRequest<T>(
   }
 
   if (!response.ok) {
-    console.error('Erro retornado pela Rede:', {
-      status: response.status,
-      response: responseData,
-    })
-
     throw new Error(`A requisição à Rede falhou (HTTP ${response.status}).`)
   }
 

@@ -28,6 +28,7 @@ export interface CreateOrderPayload {
 
 export interface ApiOrderResponse {
   id: string
+  checkoutToken?: string
   customerName: string
   customerEmail: string
   customerPhone: string
@@ -70,6 +71,15 @@ export interface ApiOrderStatus {
   }[]
 }
 
+export interface CardPaymentPayload {
+  cardNumber: string
+  expirationMonth: number
+  expirationYear: number
+  securityCode: string
+  cardholderName?: string
+  installments: number
+}
+
 export function createOrder(payload: CreateOrderPayload) {
   // Enviamos somente IDs, opções e quantidades: o backend valida os itens e
   // calcula preços, frete e total com os valores persistidos no banco.
@@ -79,8 +89,34 @@ export function createOrder(payload: CreateOrderPayload) {
   })
 }
 
-export function getOrderStatus(orderId: string) {
+function checkoutHeaders(checkoutToken?: string): HeadersInit | undefined {
+  return checkoutToken
+    ? { 'X-Checkout-Token': checkoutToken }
+    : undefined
+}
+
+export function processCardPayment(
+  orderId: string,
+  payload: CardPaymentPayload,
+  checkoutToken?: string,
+) {
+  return apiFetch<{
+    paymentId: string
+    status: string
+    orderStatus?: string
+    message?: string
+  }>(`/orders/${encodeURIComponent(orderId)}/payment/card`, {
+    method: 'POST',
+    headers: checkoutHeaders(checkoutToken),
+    body: JSON.stringify(payload),
+  })
+}
+
+export function getOrderStatus(orderId: string, checkoutToken?: string) {
   return apiFetch<ApiOrderStatus>(
     `/orders/${encodeURIComponent(orderId)}/status`,
+    {
+      headers: checkoutHeaders(checkoutToken),
+    },
   )
 }

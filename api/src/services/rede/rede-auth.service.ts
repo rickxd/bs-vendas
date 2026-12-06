@@ -1,3 +1,5 @@
+import { getRedeTokenUrl } from '../../utils/security-config.js'
+
 interface RedeTokenResponse {
   access_token: string
   token_type: string
@@ -16,9 +18,9 @@ export async function getRedeAccessToken(): Promise<string> {
 
   const clientId = process.env.REDE_CLIENT_ID
   const clientSecret = process.env.REDE_CLIENT_SECRET
-  const tokenUrl = process.env.REDE_TOKEN_URL
+  const tokenUrl = getRedeTokenUrl()
 
-  if (!clientId || !clientSecret || !tokenUrl) {
+  if (!clientId || !clientSecret) {
     throw new Error('As configurações da Rede não foram definidas.')
   }
 

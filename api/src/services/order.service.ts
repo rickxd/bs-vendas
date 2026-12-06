@@ -1,10 +1,11 @@
+import { createHash, randomBytes } from 'node:crypto'
 import type { Prisma } from '../../generated/prisma/client.js'
 import { PaymentMethod } from '../../generated/prisma/client.js'
 import { prisma } from '../lib/prisma.js'
 import type { CreateOrderInput } from '../schemas/order.schema.js'
 import { AppError } from '../utils/app-error.js'
-import { createRedePix } from './rede/rede-pix.service.js'
 import type { AuthenticatedCustomer } from './auth.service.js'
+import { createRedePix } from './rede/rede-pix.service.js'
 
 function getEffectivePrice(
   pricePix: { toNumber(): number } | null,
@@ -93,10 +94,19 @@ async function validateOrderItems(
   })
 }
 
+function generateCheckoutToken(): string {
+  return randomBytes(32).toString('hex')
+}
+
+function hashCheckoutToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex')
+}
+
 export async function createOrder(
   data: CreateOrderInput,
   customer?: AuthenticatedCustomer,
 ) {
+  const checkoutToken = customer ? null : generateCheckoutToken()
   const order = await prisma.$transaction(async (tx) => {
     const validatedItems = await validateOrderItems(
       tx,
@@ -120,6 +130,9 @@ export async function createOrder(
     const order = await tx.order.create({
       data: {
         customerId: customer?.id ?? null,
+        checkoutTokenHash: checkoutToken
+          ? hashCheckoutToken(checkoutToken)
+          : null,
         customerName: customer?.name ?? data.customerName,
         customerEmail: customer?.email ?? data.customerEmail,
         customerPhone: customer?.phone ?? data.customerPhone,
@@ -164,6 +177,9 @@ export async function createOrder(
     return order
   })
 
+  const { checkoutTokenHash, ...publicOrder } = order
+  void checkoutTokenHash
+
   if (data.paymentMethod === PaymentMethod.PIX) {
     const payment = order.payments[0]
     const reference = `bryan-${payment.id}`
@@ -188,8 +204,9 @@ export async function createOrder(
       })
 
       return {
-        ...order,
+        ...publicOrder,
         payments: [updatedPayment],
+        ...(checkoutToken && { checkoutToken }),
       }
     } catch (error) {
       await prisma.payment.update({
@@ -205,7 +222,10 @@ export async function createOrder(
     }
   }
 
-  return order
+  return {
+    ...publicOrder,
+    ...(checkoutToken && { checkoutToken }),
+  }
 }
 
 const customerOrderSelection = {
@@ -268,6 +288,7 @@ export async function getOrderPaymentStatus(id: string) {
       id: true,
       status: true,
       payments: {
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         select: {
           method: true,
           status: true,

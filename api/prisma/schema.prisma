@@ -27,6 +27,7 @@ enum PaymentMethod {
 
 enum PaymentStatus {
   PENDING
+  PROCESSING
   APPROVED
   DECLINED
   CANCELLED
@@ -132,6 +133,7 @@ model CustomerAddress {
 model Order {
   id         String  @id @default(uuid()) @db.Uuid
   customerId String? @db.Uuid
+  checkoutTokenHash String? @db.VarChar(64)
 
   customerName  String @db.VarChar(150)
   customerEmail String @db.VarChar(255)

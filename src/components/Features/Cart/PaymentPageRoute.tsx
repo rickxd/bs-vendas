@@ -1,5 +1,5 @@
 import { ArrowLeft, Copy } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { type FormEvent, useEffect, useState } from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
 import { QRCodeSVG } from 'qrcode.react'
 import { formatCurrency } from '../../../utils/currency'
@@ -8,7 +8,10 @@ import type {
   ApiOrderStatus,
   ApiOrderResponse,
 } from '../../../services/order.service'
-import { getOrderStatus } from '../../../services/order.service'
+import {
+  getOrderStatus,
+  processCardPayment,
+} from '../../../services/order.service'
 import type { PaymentMethod } from './cartTypes'
 import { useCart } from './useCart'
 
@@ -58,6 +61,9 @@ function isApiOrderResponse(value: unknown): value is ApiOrderResponse {
 
   return (
     typeof value.id === 'string' &&
+    (value.checkoutToken === undefined ||
+      (typeof value.checkoutToken === 'string' &&
+        /^[a-f0-9]{64}$/i.test(value.checkoutToken))) &&
     typeof value.customerName === 'string' &&
     typeof value.customerEmail === 'string' &&
     typeof value.customerPhone === 'string' &&
@@ -98,8 +104,22 @@ function formatApiMoney(value: ApiMoney) {
   return formatCurrency(typeof value === 'number' ? value : Number(value))
 }
 
-function shouldPollOrderStatus(orderStatus: string, paymentStatus: string) {
-  return orderStatus === 'PENDING_PAYMENT' && paymentStatus === 'PENDING'
+function shouldPollOrderStatus(
+  paymentMethod: 'PIX' | 'CREDIT_CARD',
+  orderStatus: string,
+  paymentStatus: string,
+  paymentAttempted: boolean,
+) {
+  if (orderStatus !== 'PENDING_PAYMENT') return false
+
+  if (paymentMethod === 'PIX') {
+    return paymentStatus === 'PENDING'
+  }
+
+  return (
+    paymentStatus === 'PROCESSING' ||
+    (paymentAttempted && paymentStatus === 'PENDING')
+  )
 }
 
 function getPaymentFeedback(orderStatus: string, paymentStatus: string) {
@@ -162,10 +182,20 @@ export function PaymentPageRoute() {
   const [copyNotice, setCopyNotice] = useState('')
   const [latestStatus, setLatestStatus] = useState<ApiOrderStatus | null>(null)
   const [statusError, setStatusError] = useState<string | null>(null)
+  const [paymentAttempted, setPaymentAttempted] = useState(false)
+  const [isSubmittingCard, setIsSubmittingCard] = useState(false)
+  const [cardPaymentError, setCardPaymentError] = useState<string | null>(null)
+  const [cardholderName, setCardholderName] = useState('')
+  const [cardNumber, setCardNumber] = useState('')
+  const [expirationMonth, setExpirationMonth] = useState('')
+  const [expirationYear, setExpirationYear] = useState('')
+  const [securityCode, setSecurityCode] = useState('')
+  const [installments, setInstallments] = useState('1')
   const routeState = isOrderRouteState(state) ? state : null
   const order = routeState?.order
   const payment = order?.payments[0]
   const orderId = order?.id
+  const checkoutToken = order?.checkoutToken
   const initialOrderStatus = order?.status
   const initialPaymentStatus = payment?.status
   const paymentMethod = payment?.method
@@ -173,10 +203,15 @@ export function PaymentPageRoute() {
   useEffect(() => {
     if (
       !orderId ||
-      paymentMethod !== 'PIX' ||
+      !paymentMethod ||
       !initialOrderStatus ||
       !initialPaymentStatus ||
-      !shouldPollOrderStatus(initialOrderStatus, initialPaymentStatus)
+      !shouldPollOrderStatus(
+        paymentMethod,
+        initialOrderStatus,
+        initialPaymentStatus,
+        paymentAttempted,
+      )
     ) {
       return
     }
@@ -186,7 +221,7 @@ export function PaymentPageRoute() {
 
     const pollOrderStatus = async () => {
       try {
-        const status = await getOrderStatus(orderId)
+        const status = await getOrderStatus(orderId, checkoutToken)
         if (!isMounted) return
 
         if (status.id !== orderId) {
@@ -200,8 +235,23 @@ export function PaymentPageRoute() {
         )?.status
 
         if (
+          paymentMethod === 'CREDIT_CARD' &&
+          paymentAttempted &&
+          !isSubmittingCard &&
+          currentPaymentStatus &&
+          currentPaymentStatus !== 'PROCESSING'
+        ) {
+          setPaymentAttempted(false)
+        }
+
+        if (
           !currentPaymentStatus ||
-          shouldPollOrderStatus(status.orderStatus, currentPaymentStatus)
+          shouldPollOrderStatus(
+            paymentMethod,
+            status.orderStatus,
+            currentPaymentStatus,
+            paymentAttempted,
+          )
         ) {
           timeoutId = window.setTimeout(
             pollOrderStatus,
@@ -225,7 +275,7 @@ export function PaymentPageRoute() {
     }
 
     // O primeiro refresh aguarda um intervalo; depois disso, cada consulta só
-    // agenda a próxima enquanto o worker ainda não concluiu o pagamento.
+    // agenda a próxima enquanto o backend indicar que o pagamento está pendente.
     timeoutId = window.setTimeout(
       pollOrderStatus,
       ORDER_STATUS_POLL_INTERVAL_MS,
@@ -237,9 +287,12 @@ export function PaymentPageRoute() {
     }
   }, [
     orderId,
+    checkoutToken,
     paymentMethod,
     initialOrderStatus,
     initialPaymentStatus,
+    paymentAttempted,
+    isSubmittingCard,
   ])
 
   if (!order) {
@@ -258,12 +311,18 @@ export function PaymentPageRoute() {
     currentOrderStatus,
     currentPaymentStatus,
   )
-  const paymentIsPending = shouldPollOrderStatus(
-    currentOrderStatus,
-    currentPaymentStatus,
-  )
+  const paymentIsPending =
+    currentOrderStatus === 'PENDING_PAYMENT' &&
+    currentPaymentStatus === 'PENDING'
   const paymentIsApproved =
     paymentFeedback.className === 'payment-status-approved'
+  const cardCanBeRetried =
+    currentOrderStatus === 'PENDING_PAYMENT' &&
+    ['PENDING', 'DECLINED', 'CANCELLED', 'FAILED'].includes(
+      currentPaymentStatus,
+    ) &&
+    !paymentAttempted &&
+    !isSubmittingCard
   const pixCode =
     payment.method === 'PIX' && payment.pixQrCodeData
       ? payment.pixQrCodeData
@@ -283,6 +342,77 @@ export function PaymentPageRoute() {
       setCopyNotice(
         'Não foi possível copiar. Selecione o texto acima para copiá-lo manualmente.',
       )
+    }
+  }
+
+  const handleCardPaymentSubmit = async (
+    event: FormEvent<HTMLFormElement>,
+  ) => {
+    event.preventDefault()
+
+    if (payment.method !== 'CREDIT_CARD' || !orderId) return
+
+    setCardPaymentError(null)
+    setStatusError(null)
+    setPaymentAttempted(true)
+    setIsSubmittingCard(true)
+
+    try {
+      await processCardPayment(
+        orderId,
+        {
+          cardholderName: cardholderName.trim() || undefined,
+          cardNumber,
+          expirationMonth: Number(expirationMonth),
+          expirationYear: Number(expirationYear),
+          securityCode,
+          installments: Number(installments),
+        },
+        checkoutToken,
+      )
+    } catch (error) {
+      setCardPaymentError(
+        error instanceof Error
+          ? error.message
+          : 'Não foi possível confirmar o resultado do pagamento.',
+      )
+    } finally {
+      setCardholderName('')
+      setCardNumber('')
+      setExpirationMonth('')
+      setExpirationYear('')
+      setSecurityCode('')
+
+      try {
+        const status = await getOrderStatus(orderId, checkoutToken)
+
+        if (status.id !== orderId) {
+          setStatusError('A API retornou o status de outro pedido.')
+          setPaymentAttempted(true)
+        } else {
+          setLatestStatus(status)
+          setStatusError(null)
+          const currentCardStatus = status.payments.find(
+            (entry) => entry.method === 'CREDIT_CARD',
+          )?.status
+          setPaymentAttempted(currentCardStatus === 'PROCESSING')
+          if (
+            currentCardStatus &&
+            !['PENDING', 'PROCESSING'].includes(currentCardStatus)
+          ) {
+            setCardPaymentError(null)
+          }
+        }
+      } catch (error) {
+        setStatusError(
+          error instanceof Error
+            ? error.message
+            : 'Não foi possível consultar o status do pagamento.',
+        )
+        setPaymentAttempted(true)
+      }
+
+      setIsSubmittingCard(false)
     }
   }
 
@@ -394,12 +524,167 @@ export function PaymentPageRoute() {
                 <span className="checkout-panel-index">
                   PAGAMENTO VIA CARTÃO DE CRÉDITO
                 </span>
-                <h2>PAGAMENTO PENDENTE</h2>
+                <h2>
+                  {paymentIsApproved
+                    ? 'PAGAMENTO APROVADO'
+                    : paymentAttempted || currentPaymentStatus === 'PROCESSING'
+                      ? 'AGUARDANDO CONFIRMAÇÃO'
+                      : 'PAGUE COM CARTÃO'}
+                </h2>
                 <p className="checkout-panel-description">
-                  O pedido foi registrado. A cobrança por cartão ainda não está
-                  integrada no fluxo do frontend; não informe dados de cartão
-                  nesta etapa.
+                  Os dados são enviados à Rede para processar a cobrança e não
+                  são salvos no pedido.
                 </p>
+                {(paymentAttempted ||
+                  currentPaymentStatus !== 'PENDING' ||
+                  currentOrderStatus !== 'PENDING_PAYMENT') && (
+                  <div
+                    className={`payment-status-callout ${paymentFeedback.className}`}
+                    role="status"
+                    aria-live="polite"
+                  >
+                    <strong>{paymentFeedback.message}</strong>
+                    {(paymentAttempted ||
+                      currentPaymentStatus === 'PROCESSING') && (
+                      <span>
+                        Estamos confirmando a transação. Não tente pagar
+                        novamente enquanto ela estiver em processamento.
+                      </span>
+                    )}
+                  </div>
+                )}
+                {cardPaymentError && (
+                  <p
+                    className="checkout-form-notice checkout-form-error"
+                    role="alert"
+                  >
+                    {cardPaymentError}
+                  </p>
+                )}
+                {statusError && paymentAttempted && (
+                  <p
+                    className="checkout-form-notice checkout-form-error"
+                    role="alert"
+                  >
+                    Não foi possível atualizar o status ({statusError}). Uma
+                    nova tentativa de consulta será feita automaticamente.
+                  </p>
+                )}
+                {cardCanBeRetried && (
+                  <form
+                    className="checkout-form card-payment-form"
+                    onSubmit={handleCardPaymentSubmit}
+                  >
+                    <label className="card-payment-wide">
+                      Nome no cartão (opcional)
+                      <input
+                        type="text"
+                        autoComplete="cc-name"
+                        maxLength={30}
+                        value={cardholderName}
+                        onChange={(event) =>
+                          setCardholderName(event.currentTarget.value)
+                        }
+                      />
+                    </label>
+                    <label className="card-payment-wide">
+                      Número do cartão
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="cc-number"
+                        maxLength={19}
+                        pattern="[0-9]{13,19}"
+                        value={cardNumber}
+                        onChange={(event) =>
+                          setCardNumber(
+                            event.currentTarget.value
+                              .replace(/\D/g, '')
+                              .slice(0, 19),
+                          )
+                        }
+                        required
+                      />
+                    </label>
+                    <label>
+                      Mês de validade
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        autoComplete="cc-exp-month"
+                        min={1}
+                        max={12}
+                        value={expirationMonth}
+                        onChange={(event) =>
+                          setExpirationMonth(event.currentTarget.value)
+                        }
+                        required
+                      />
+                    </label>
+                    <label>
+                      Ano de validade
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="cc-exp-year"
+                        maxLength={4}
+                        pattern="[0-9]{2}([0-9]{2})?"
+                        value={expirationYear}
+                        onChange={(event) =>
+                          setExpirationYear(
+                            event.currentTarget.value
+                              .replace(/\D/g, '')
+                              .slice(0, 4),
+                          )
+                        }
+                        required
+                      />
+                    </label>
+                    <label>
+                      Código de segurança
+                      <input
+                        type="password"
+                        inputMode="numeric"
+                        autoComplete="cc-csc"
+                        maxLength={4}
+                        pattern="[0-9]{3,4}"
+                        value={securityCode}
+                        onChange={(event) =>
+                          setSecurityCode(
+                            event.currentTarget.value
+                              .replace(/\D/g, '')
+                              .slice(0, 4),
+                          )
+                        }
+                        required
+                      />
+                    </label>
+                    <label>
+                      Parcelas
+                      <select
+                        value={installments}
+                        onChange={(event) =>
+                          setInstallments(event.currentTarget.value)
+                        }
+                      >
+                        {Array.from({ length: 12 }, (_, index) => index + 1).map(
+                          (count) => (
+                            <option key={count} value={count}>
+                              {count}x
+                            </option>
+                          ),
+                        )}
+                      </select>
+                    </label>
+                    <button
+                      className="cart-primary-button card-payment-wide"
+                      type="submit"
+                      disabled={isSubmittingCard}
+                    >
+                      {isSubmittingCard ? 'PROCESSANDO...' : 'PAGAR AGORA'}
+                    </button>
+                  </form>
+                )}
               </section>
             )}
           </section>

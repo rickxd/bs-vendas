@@ -1,5 +1,27 @@
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000'
 
+if (import.meta.env.PROD) {
+  let apiUrl: URL
+
+  try {
+    apiUrl = new URL(API_URL, window.location.origin)
+  } catch {
+    throw new Error('VITE_API_URL precisa ser uma URL válida em produção.')
+  }
+
+  if (
+    apiUrl.protocol !== 'https:' ||
+    apiUrl.username ||
+    apiUrl.password ||
+    apiUrl.search ||
+    apiUrl.hash
+  ) {
+    throw new Error(
+      'VITE_API_URL deve usar HTTPS e não pode incluir credenciais, query ou fragmento em produção.',
+    )
+  }
+}
+
 export class ApiError extends Error {
   public readonly status: number
 

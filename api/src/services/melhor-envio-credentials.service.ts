@@ -1,5 +1,6 @@
 import { prisma } from '../lib/prisma.js'
 import { decryptToken, encryptToken } from './melhor-envio-crypto.service.js'
+import { refreshMelhorEnvioToken } from './melhor-envio.service.js'
 
 const MELHOR_ENVIO_CREDENTIAL_ID = '00000000-0000-4000-8000-000000000001'
 
@@ -67,4 +68,80 @@ export async function getMelhorEnvioCredentials() {
     refreshToken: decryptToken(credentials.refreshToken),
     expiresAt: credentials.expiresAt,
   }
+}
+
+export async function renewMelhorEnvioCredentials() {
+  const credentials = await getMelhorEnvioCredentials()
+
+  if (!credentials) {
+    throw new Error('Credenciais do Melhor Envio não encontradas.')
+  }
+
+  // Solicita novos tokens usando o refresh token atual
+  const tokens = await refreshMelhorEnvioToken(credentials.refreshToken)
+
+  // Criptografa os novos tokens
+  const encryptedAccessToken = encryptToken(tokens.access_token)
+  const encryptedRefreshToken = encryptToken(tokens.refresh_token)
+
+  const expiresAt = new Date(Date.now() + tokens.expires_in * 1000)
+
+  // Atualiza os dois tokens no mesmo registro
+  return prisma.melhorEnvioCredential.update({
+    where: {
+      id: MELHOR_ENVIO_CREDENTIAL_ID,
+    },
+    data: {
+      accessToken: encryptedAccessToken,
+      refreshToken: encryptedRefreshToken,
+      expiresAt,
+    },
+    select: {
+      id: true,
+      expiresAt: true,
+      updatedAt: true,
+    },
+  })
+}
+
+// Compartilha uma única renovação entre as chamadas
+// realizadas nesta instância do backend.
+let renewalPromise: Promise<string> | null = null
+
+export async function getValidMelhorEnvioAccessToken(): Promise<string> {
+  const credentials = await getMelhorEnvioCredentials()
+
+  if (!credentials) {
+    throw new Error('Credenciais do Melhor Envio não encontradas.')
+  }
+
+  // Renova quando faltarem 5 minutos ou menos
+  const renewalThreshold = 5 * 60 * 1000
+
+  const tokenIsValid =
+    credentials.expiresAt.getTime() > Date.now() + renewalThreshold
+
+  if (tokenIsValid) {
+    return credentials.accessToken
+  }
+
+  // Se já existe uma renovação em andamento,
+  // reutiliza a mesma Promise.
+  if (!renewalPromise) {
+    renewalPromise = (async () => {
+      await renewMelhorEnvioCredentials()
+
+      const renewedCredentials = await getMelhorEnvioCredentials()
+
+      if (!renewedCredentials) {
+        throw new Error('Não foi possível recuperar as credenciais renovadas.')
+      }
+
+      return renewedCredentials.accessToken
+    })().finally(() => {
+      renewalPromise = null
+    })
+  }
+
+  return renewalPromise
 }

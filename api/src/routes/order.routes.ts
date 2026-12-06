@@ -1,9 +1,11 @@
 import { Router } from 'express'
+import rateLimit from 'express-rate-limit'
 import {
   createOrderController,
   getCustomerOrderController,
   getOrderPaymentStatusController,
   listCustomerOrdersController,
+  processCardPaymentController,
 } from '../controllers/order.controller.js'
 import {
   optionalCustomerAuth,
@@ -12,9 +14,29 @@ import {
 
 const orderRoutes = Router()
 
+const cardPaymentLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    message: 'Muitas tentativas de pagamento. Aguarde alguns minutos.',
+  },
+})
+
 orderRoutes.get('/mine', requireCustomerAuth, listCustomerOrdersController)
 orderRoutes.get('/mine/:id', requireCustomerAuth, getCustomerOrderController)
-orderRoutes.get('/:id/status', getOrderPaymentStatusController)
+orderRoutes.post(
+  '/:id/payment/card',
+  optionalCustomerAuth,
+  cardPaymentLimiter,
+  processCardPaymentController,
+)
+orderRoutes.get(
+  '/:id/status',
+  optionalCustomerAuth,
+  getOrderPaymentStatusController,
+)
 orderRoutes.post('/', optionalCustomerAuth, createOrderController)
 
 export default orderRoutes

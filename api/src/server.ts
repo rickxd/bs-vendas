@@ -9,13 +9,21 @@ import melhorEnvioRoutes from './routes/melhor-envio.routes.js'
 import orderRoutes from './routes/order.routes.js'
 import productRoutes from './routes/product.routes.js'
 import redeWebhookRoutes from './routes/rede-webhook.routes.js'
+import { getFrontendOrigin } from './utils/security-config.js'
 
 const app = express()
 const PORT = 3000
 
-const frontendOrigin = process.env.FRONTEND_ORIGIN ?? 'http://localhost:5173'
-app.use(cors({ origin: frontendOrigin, credentials: true }))
-app.use(express.json())
+const frontendOrigin = getFrontendOrigin()
+app.use(
+  cors({
+    origin: frontendOrigin,
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Checkout-Token'],
+  }),
+)
+app.use(express.json({ limit: '16kb' }))
 
 app.get('/', (req, res) => {
   res.json({
