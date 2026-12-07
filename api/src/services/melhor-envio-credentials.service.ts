@@ -70,7 +70,7 @@ export async function getMelhorEnvioCredentials() {
   }
 }
 
-export async function renewMelhorEnvioCredentials() {
+async function renewMelhorEnvioCredentials() {
   const credentials = await getMelhorEnvioCredentials()
 
   if (!credentials) {
@@ -104,6 +104,41 @@ export async function renewMelhorEnvioCredentials() {
   })
 }
 
+export async function getRenewedMelhorEnvioAccessToken(
+  rejectedAccessToken?: string,
+): Promise<string> {
+  if (!renewalPromise) {
+    renewalPromise = (async () => {
+      const currentCredentials = await getMelhorEnvioCredentials()
+
+      if (!currentCredentials) {
+        throw new Error('Credenciais do Melhor Envio não encontradas.')
+      }
+
+      if (
+        rejectedAccessToken &&
+        currentCredentials.accessToken !== rejectedAccessToken
+      ) {
+        return currentCredentials.accessToken
+      }
+
+      await renewMelhorEnvioCredentials()
+
+      const renewedCredentials = await getMelhorEnvioCredentials()
+
+      if (!renewedCredentials) {
+        throw new Error('Não foi possível recuperar as credenciais renovadas.')
+      }
+
+      return renewedCredentials.accessToken
+    })().finally(() => {
+      renewalPromise = null
+    })
+  }
+
+  return renewalPromise
+}
+
 // Compartilha uma única renovação entre as chamadas
 // realizadas nesta instância do backend.
 let renewalPromise: Promise<string> | null = null
@@ -127,21 +162,5 @@ export async function getValidMelhorEnvioAccessToken(): Promise<string> {
 
   // Se já existe uma renovação em andamento,
   // reutiliza a mesma Promise.
-  if (!renewalPromise) {
-    renewalPromise = (async () => {
-      await renewMelhorEnvioCredentials()
-
-      const renewedCredentials = await getMelhorEnvioCredentials()
-
-      if (!renewedCredentials) {
-        throw new Error('Não foi possível recuperar as credenciais renovadas.')
-      }
-
-      return renewedCredentials.accessToken
-    })().finally(() => {
-      renewalPromise = null
-    })
-  }
-
-  return renewalPromise
+  return getRenewedMelhorEnvioAccessToken(credentials.accessToken)
 }
