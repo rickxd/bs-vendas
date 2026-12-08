@@ -30,9 +30,44 @@ interface MelhorEnvioShippingQuotePayload {
   services?: string
 }
 
+interface MelhorEnvioShippingService {
+  id: number
+  name: string
+  status: string
+  company: {
+    id: number
+    name: string
+    status: string
+  }
+}
+
+interface MelhorEnvioShippingQuote {
+  id: number
+  name: string
+  price?: string
+  error?: string
+  delivery_time?: number
+  delivery_range?: {
+    min: number
+    max: number
+  }
+  company: {
+    id: number
+    name: string
+  }
+}
+
 export async function calculateMelhorEnvioShippingQuote(
   input: MelhorEnvioShippingQuoteInput,
 ) {
+  const availableServices = await getAvailableCorreiosServices()
+
+  if (availableServices.length === 0) {
+    throw new Error('Nenhum serviço dos Correios está disponível no momento.')
+  }
+
+  const serviceIds = availableServices.map((service) => service.id)
+
   const payload: MelhorEnvioShippingQuotePayload = {
     from: {
       postal_code: input.fromPostalCode.replace(/\D/g, ''),
@@ -53,16 +88,48 @@ export async function calculateMelhorEnvioShippingQuote(
       receipt: false,
       own_hand: false,
     },
+    services: serviceIds.join(','),
   }
 
-  return melhorEnvioRequest<unknown>('/api/v2/me/shipment/calculate', {
-    method: 'POST',
-    body: payload,
-  })
+  return melhorEnvioRequest<MelhorEnvioShippingQuote[]>(
+    '/api/v2/me/shipment/calculate',
+    { method: 'POST', body: payload },
+  )
 }
 
-export async function getMelhorEnvioShippingServices() {
-  return melhorEnvioRequest<unknown>('/api/v2/me/shipment/services', {
-    method: 'GET',
-  })
+export async function getAvailableShippingQuotes(
+  input: MelhorEnvioShippingQuoteInput,
+): Promise<MelhorEnvioShippingQuote[]> {
+  const quotes = await calculateMelhorEnvioShippingQuote(input)
+
+  return quotes.filter(
+    (quote) =>
+      !quote.error &&
+      quote.price !== undefined &&
+      Number.isFinite(Number(quote.price)) &&
+      Number(quote.price) > 0,
+  )
+}
+
+export async function getMelhorEnvioShippingServices(): Promise<
+  MelhorEnvioShippingService[]
+> {
+  return melhorEnvioRequest<MelhorEnvioShippingService[]>(
+    '/api/v2/me/shipment/services',
+    { method: 'GET' },
+  )
+}
+
+export async function getAvailableCorreiosServices(): Promise<
+  MelhorEnvioShippingService[]
+> {
+  const services = await getMelhorEnvioShippingServices()
+
+  return services.filter(
+    (service) =>
+      service.status === 'available' &&
+      service.company.status === 'available' &&
+      service.company.name === 'Correios' &&
+      ['PAC', 'SEDEX'].includes(service.name),
+  )
 }

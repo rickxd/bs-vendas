@@ -6,11 +6,22 @@ const customerSchema = z.object({
   customerPhone: z.string().trim().min(1).max(20),
 })
 
-const orderItemSchema = z.object({
+export const orderItemSchema = z.object({
   productId: z.string().uuid(),
   quantity: z.number().int().positive(),
   selectedOption: z.string().trim().min(1).max(50).nullable().optional(),
 })
+
+export const shippingQuoteSchema = z.object({
+  zipCode: z
+    .string()
+    .trim()
+    .regex(/^\d{5}-?\d{3}$/, 'CEP inválido.'),
+
+  items: z.array(orderItemSchema).min(1),
+})
+
+export type ShippingQuoteInput = z.infer<typeof shippingQuoteSchema>
 
 const deliverySchema = z.object({
   zipCode: z.string().trim().min(1).max(9),

@@ -60,6 +60,13 @@ async function validateOrderItems(
       throw new AppError(400, 'Produto não encontrado.')
     }
 
+    if (product.weightInGrams === null) {
+      throw new AppError(
+        400,
+        `O produto "${product.name}" não possui peso cadastrado.`,
+      )
+    }
+
     if (product.options.length > 0) {
       if (!item.selectedOption) {
         throw new AppError(
@@ -90,6 +97,7 @@ async function validateOrderItems(
       quantity: item.quantity,
       unitPrice,
       selectedOption: item.selectedOption ?? null,
+      weightInGrams: product.weightInGrams,
     }
   })
 }
