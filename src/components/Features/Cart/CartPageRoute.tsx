@@ -1,6 +1,9 @@
 import { useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { createOrder } from '../../../services/order.service'
+import {
+  createOrder,
+  getShippingQuotes,
+} from '../../../services/order.service'
 import { CheckoutPage } from './CheckoutPage'
 import { useCart } from './useCart'
 
@@ -30,7 +33,19 @@ export function CartPageRoute() {
       onQuantityChange={changeQuantity}
       onRemove={removeItem}
       guestInfo={guestInfo}
-      onGuestContinue={async (nextGuestInfo) => {
+      onRequestShippingQuotes={async (nextGuestInfo) =>
+        getShippingQuotes({
+          zipCode: nextGuestInfo.postalCode,
+          paymentMethod:
+            paymentMethod === 'pix' ? 'PIX' : 'CREDIT_CARD',
+          items: items.map(({ product, quantity, selectedOption }) => ({
+            productId: product.id,
+            quantity,
+            selectedOption,
+          })),
+        })
+      }
+      onGuestContinue={async (nextGuestInfo, shippingQuote) => {
         const guestInfoSaved = saveGuestInfo(nextGuestInfo)
 
         try {
@@ -58,6 +73,13 @@ export function CartPageRoute() {
                     neighborhood: nextGuestInfo.neighborhood,
                     city: nextGuestInfo.city,
                     state: nextGuestInfo.state,
+                  }
+                : null,
+            shippingQuote:
+              nextGuestInfo.fulfillmentType === 'DELIVERY' && shippingQuote
+                ? {
+                    serviceId: shippingQuote.id,
+                    price: shippingQuote.price,
                   }
                 : null,
           })

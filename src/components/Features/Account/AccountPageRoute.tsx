@@ -531,6 +531,16 @@ export function AccountPageRoute() {
                   <span>Frete</span>
                   <strong>{formatMoney(accountOrder.shippingCost)}</strong>
                 </div>
+                {accountOrder.shippingCompany &&
+                  accountOrder.shippingServiceName && (
+                    <div className="payment-total-line">
+                      <span>Serviço de entrega</span>
+                      <strong>
+                        {accountOrder.shippingCompany}{' '}
+                        {accountOrder.shippingServiceName}
+                      </strong>
+                    </div>
+                  )}
                 <div className="payment-total-line payment-grand-total">
                   <span>Total do pedido</span>
                   <strong>{formatMoney(accountOrder.totalValue)}</strong>

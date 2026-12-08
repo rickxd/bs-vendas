@@ -45,6 +45,10 @@ export interface CustomerOrder {
   deliveryNeighborhood: string | null
   deliveryCity: string | null
   deliveryState: string | null
+  shippingServiceId: number | null
+  shippingServiceName: string | null
+  shippingCompany: string | null
+  shippingDeliveryTime: number | null
   createdAt: string
   items: {
     id: string

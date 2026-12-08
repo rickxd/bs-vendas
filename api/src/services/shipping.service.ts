@@ -2,6 +2,7 @@ import { prisma } from '../lib/prisma.js'
 import type { ShippingQuoteInput } from '../schemas/order.schema.js'
 import { AppError } from '../utils/app-error.js'
 import { getAvailableShippingQuotes } from './melhor-envio-shipping.service.js'
+import { getEffectivePrice } from './product-pricing.service.js'
 
 export async function calculateShippingQuote(data: ShippingQuoteInput) {
   const productIds = [...new Set(data.items.map((item) => item.productId))]
@@ -45,26 +46,16 @@ export async function calculateShippingQuote(data: ShippingQuoteInput) {
       )
     }
 
-    const pricePix = product.pricePix?.toNumber() ?? null
-    const priceCreditCard = product.priceCreditCard?.toNumber() ?? null
-
-    const availablePrices = [pricePix, priceCreditCard].filter(
-      (price): price is number => price !== null,
+    const unitPrice = getEffectivePrice(
+      product.pricePix,
+      product.priceCreditCard,
+      data.paymentMethod,
     )
-
-    if (availablePrices.length === 0) {
-      throw new AppError(
-        400,
-        `O produto "${product.name}" não possui preço disponível.`,
-      )
-    }
-
-    const highestPrice = Math.max(...availablePrices)
 
     return {
       weightInGrams: product.weightInGrams,
       quantity: item.quantity,
-      unitPriceInCents: Math.round(highestPrice * 100),
+      unitPriceInCents: Math.round(unitPrice * 100),
     }
   })
 

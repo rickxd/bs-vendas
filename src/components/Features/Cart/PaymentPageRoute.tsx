@@ -85,6 +85,14 @@ function isApiOrderResponse(value: unknown): value is ApiOrderResponse {
       typeof value.deliveryNeighborhood === 'string') &&
     (value.deliveryCity === null || typeof value.deliveryCity === 'string') &&
     (value.deliveryState === null || typeof value.deliveryState === 'string') &&
+    (value.shippingServiceId === null ||
+      Number.isSafeInteger(value.shippingServiceId)) &&
+    (value.shippingServiceName === null ||
+      typeof value.shippingServiceName === 'string') &&
+    (value.shippingCompany === null ||
+      typeof value.shippingCompany === 'string') &&
+    (value.shippingDeliveryTime === null ||
+      Number.isSafeInteger(value.shippingDeliveryTime)) &&
     Array.isArray(value.items) &&
     value.items.length > 0 &&
     value.items.every(isValidItem) &&
@@ -446,6 +454,14 @@ export function PaymentPageRoute() {
                   {' — '}
                   {order.deliveryNeighborhood}, {order.deliveryCity} -{' '}
                   {order.deliveryState} · CEP {order.deliveryZipCode}
+                </p>
+              )}
+              {order.shippingCompany && order.shippingServiceName && (
+                <p>
+                  Frete: {order.shippingCompany} {order.shippingServiceName}
+                  {order.shippingDeliveryTime
+                    ? ` · até ${order.shippingDeliveryTime} dias úteis`
+                    : ''}
                 </p>
               )}
               <p>Número do pedido: {order.id}</p>

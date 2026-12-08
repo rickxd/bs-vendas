@@ -4,6 +4,7 @@ import { CartItemsTable } from './CartItemsTable'
 import { getCartTotal, type CartItem, type PaymentMethod } from './cartTypes'
 import { CheckoutCustomerOptions } from './CheckoutCustomerOptions'
 import type { GuestCheckoutInfo } from './guestCheckoutTypes'
+import type { ShippingQuote } from '../../../services/order.service'
 import { PaymentMethodSelector } from './PaymentMethodSelector'
 
 interface CheckoutPageProps {
@@ -17,7 +18,13 @@ interface CheckoutPageProps {
   ) => void
   onRemove: (productId: string, selectedOption: string | null) => void
   guestInfo: GuestCheckoutInfo | null
-  onGuestContinue: (guestInfo: GuestCheckoutInfo) => Promise<string | null>
+  onRequestShippingQuotes: (
+    guestInfo: GuestCheckoutInfo,
+  ) => Promise<ShippingQuote[]>
+  onGuestContinue: (
+    guestInfo: GuestCheckoutInfo,
+    shippingQuote: ShippingQuote | null,
+  ) => Promise<string | null>
   onBackToStore: () => void
 }
 
@@ -28,6 +35,7 @@ export function CheckoutPage({
   onQuantityChange,
   onRemove,
   guestInfo,
+  onRequestShippingQuotes,
   onGuestContinue,
   onBackToStore,
 }: CheckoutPageProps) {
@@ -73,13 +81,15 @@ export function CheckoutPage({
               </div>
             </div>
             <CheckoutCustomerOptions
+              items={items}
+              paymentMethod={paymentMethod}
               guestInfo={guestInfo}
+              onRequestShippingQuotes={onRequestShippingQuotes}
               onGuestContinue={onGuestContinue}
             />
             <p className="checkout-notice">
-              O preço final é validado pela API. Atualmente o backend calcula o
-              frete como {formatCurrency(0)} para entrega e retirada; o total
-              confirmado aparecerá após o envio do pedido.
+              O preço dos produtos e o frete são validados pela API antes da
+              confirmação do pedido.
             </p>
             <div className="checkout-actions">
               <button

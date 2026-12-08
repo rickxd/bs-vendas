@@ -103,7 +103,7 @@ export async function getAvailableShippingQuotes(
   const quotes = await calculateMelhorEnvioShippingQuote(input)
 
   return quotes.filter(
-    (quote) =>
+    (quote): quote is MelhorEnvioShippingQuote & { price: string } =>
       !quote.error &&
       quote.price !== undefined &&
       Number.isFinite(Number(quote.price)) &&

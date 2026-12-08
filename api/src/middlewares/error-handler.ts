@@ -4,8 +4,15 @@ import { AppError } from '../utils/app-error.js'
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
-  if (!(error instanceof AppError) && !(error instanceof ZodError)) {
-    console.error('Erro inesperado durante o processamento da requisição.')
+  if (
+    !(error instanceof ZodError) &&
+    (!(error instanceof AppError) || error.statusCode >= 500)
+  ) {
+    console.error('Erro inesperado durante o processamento da requisição.', {
+      method: _req.method,
+      path: _req.path,
+      error,
+    })
   }
 
   if (error instanceof ZodError) {

@@ -3,17 +3,47 @@ import {
   getCustomerAddresses,
   type CustomerAddress,
 } from '../../../services/customer.service'
+import type { ShippingQuote } from '../../../services/order.service'
+import { formatCurrency } from '../../../utils/currency'
 import { CustomerAccountForm } from '../Account/CustomerAccountForm'
 import { useAuth } from '../Account/useAuth'
+import type { CartItem, PaymentMethod } from './cartTypes'
 import type { GuestCheckoutInfo } from './guestCheckoutTypes'
 
 interface CheckoutCustomerOptionsProps {
+  items: CartItem[]
+  paymentMethod: PaymentMethod
   guestInfo: GuestCheckoutInfo | null
-  onGuestContinue: (guestInfo: GuestCheckoutInfo) => Promise<string | null>
+  onRequestShippingQuotes: (
+    guestInfo: GuestCheckoutInfo,
+  ) => Promise<ShippingQuote[]>
+  onGuestContinue: (
+    guestInfo: GuestCheckoutInfo,
+    shippingQuote: ShippingQuote | null,
+  ) => Promise<string | null>
+}
+
+function getShippingQuoteKey(
+  guestInfo: GuestCheckoutInfo,
+  items: CartItem[],
+  paymentMethod: PaymentMethod,
+) {
+  return JSON.stringify({
+    zipCode: guestInfo.postalCode.replace(/\D/g, ''),
+    paymentMethod,
+    items: items.map(({ product, quantity, selectedOption }) => ({
+      productId: product.id,
+      quantity,
+      selectedOption,
+    })),
+  })
 }
 
 export function CheckoutCustomerOptions({
+  items,
+  paymentMethod,
   guestInfo,
+  onRequestShippingQuotes,
   onGuestContinue,
 }: CheckoutCustomerOptionsProps) {
   const { customer } = useAuth()
@@ -24,6 +54,11 @@ export function CheckoutCustomerOptions({
   const [selectedAddressId, setSelectedAddressId] = useState('')
   const [addressNotice, setAddressNotice] = useState('')
   const [guestNotice, setGuestNotice] = useState('')
+  const [shippingQuotes, setShippingQuotes] = useState<{
+    key: string
+    quotes: ShippingQuote[]
+  } | null>(null)
+  const [selectedShippingQuoteId, setSelectedShippingQuoteId] = useState('')
   const [fulfillmentType, setFulfillmentType] = useState<
     GuestCheckoutInfo['fulfillmentType']
   >(guestInfo?.fulfillmentType ?? 'DELIVERY')
@@ -91,14 +126,61 @@ export function CheckoutCustomerOptions({
     }
 
     setIsSubmitting(true)
+    setGuestNotice('')
     try {
-      setGuestNotice((await onGuestContinue(nextGuestInfo)) ?? '')
+      if (nextGuestInfo.fulfillmentType === 'DELIVERY') {
+        const quoteKey = getShippingQuoteKey(
+          nextGuestInfo,
+          items,
+          paymentMethod,
+        )
+        const currentQuotes =
+          shippingQuotes?.key === quoteKey ? shippingQuotes.quotes : null
+
+        if (!currentQuotes) {
+          const quotes = await onRequestShippingQuotes(nextGuestInfo)
+          if (quotes.length === 0) {
+            setShippingQuotes(null)
+            setSelectedShippingQuoteId('')
+            setGuestNotice(
+              'Não há opções de frete disponíveis para este endereço.',
+            )
+            return
+          }
+
+          setShippingQuotes({ key: quoteKey, quotes })
+          setSelectedShippingQuoteId('')
+          return
+        }
+
+        const selectedQuote = currentQuotes.find(
+          (quote) => String(quote.id) === selectedShippingQuoteId,
+        )
+
+        if (!selectedQuote) {
+          setGuestNotice('Selecione uma opção de frete para continuar.')
+          return
+        }
+
+        const error = await onGuestContinue(nextGuestInfo, selectedQuote)
+        if (error) {
+          setShippingQuotes(null)
+          setSelectedShippingQuoteId('')
+        }
+        setGuestNotice(error ?? '')
+      } else {
+        setShippingQuotes(null)
+        setSelectedShippingQuoteId('')
+        setGuestNotice((await onGuestContinue(nextGuestInfo, null)) ?? '')
+      }
     } catch (error) {
       console.error('Falha ao enviar o pedido.', error)
+      setShippingQuotes(null)
+      setSelectedShippingQuoteId('')
       setGuestNotice(
         error instanceof Error
           ? error.message
-          : 'Não foi possível enviar o pedido. Tente novamente.',
+          : 'Não foi possível concluir o pedido. Tente novamente.',
       )
     } finally {
       setIsSubmitting(false)
@@ -311,12 +393,47 @@ export function CheckoutCustomerOptions({
               />
             </label>
           </fieldset>
+          {fulfillmentType === 'DELIVERY' &&
+            shippingQuotes?.quotes.map((quote) => (
+              <label className="shipping-quote-option" key={quote.id}>
+                <input
+                  type="radio"
+                  name="shipping-quote"
+                  value={quote.id}
+                  checked={selectedShippingQuoteId === String(quote.id)}
+                  onChange={() => {
+                    setSelectedShippingQuoteId(String(quote.id))
+                    setGuestNotice('')
+                  }}
+                />
+                <span>
+                  <strong>
+                    {quote.company} {quote.name}
+                  </strong>
+                  <small>
+                    {quote.deliveryRange
+                      ? `${quote.deliveryRange.min}–${quote.deliveryRange.max} dias úteis`
+                      : quote.deliveryTime
+                        ? `Até ${quote.deliveryTime} dias úteis`
+                        : 'Prazo não informado'}
+                  </small>
+                </span>
+                <strong>{formatCurrency(Number(quote.price))}</strong>
+              </label>
+            ))}
           <button
             type="submit"
             className="cart-primary-button"
             disabled={isSubmitting}
           >
-            {isSubmitting ? 'ENVIANDO PEDIDO...' : 'ENVIAR PEDIDO'}
+            {isSubmitting
+              ? 'PROCESSANDO...'
+              : fulfillmentType === 'DELIVERY' && !shippingQuotes?.quotes.length
+                ? 'CALCULAR FRETE'
+                : fulfillmentType === 'DELIVERY' &&
+                    !selectedShippingQuoteId
+                  ? 'ESCOLHER FRETE'
+                  : 'CONFIRMAR PEDIDO'}
           </button>
           {guestNotice && (
             <p

@@ -1425,6 +1425,34 @@ h3 {
 .guest-delivery-fields[hidden] {
   display: none;
 }
+.shipping-quote-option {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid #cac5bd;
+  background: white;
+  color: var(--ink);
+  cursor: pointer;
+}
+.shipping-quote-option input {
+  width: auto;
+  height: auto;
+  min-height: auto;
+  padding: 0;
+  border: 0;
+  accent-color: var(--orange);
+}
+.shipping-quote-option span {
+  display: grid;
+  gap: 4px;
+}
+.shipping-quote-option small {
+  color: var(--muted);
+  font-size: 11px;
+}
 .checkout-form > button,
 .checkout-form-notice,
 .guest-address-field {

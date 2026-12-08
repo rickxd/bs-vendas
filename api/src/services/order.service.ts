@@ -5,33 +5,15 @@ import { prisma } from '../lib/prisma.js'
 import type { CreateOrderInput } from '../schemas/order.schema.js'
 import { AppError } from '../utils/app-error.js'
 import type { AuthenticatedCustomer } from './auth.service.js'
+import { getEffectivePrice } from './product-pricing.service.js'
+import { calculateShippingQuote } from './shipping.service.js'
 import { createRedePix } from './rede/rede-pix.service.js'
-
-function getEffectivePrice(
-  pricePix: { toNumber(): number } | null,
-  priceCreditCard: { toNumber(): number } | null,
-  paymentMethod: PaymentMethod,
-): number {
-  const selectedPrice = paymentMethod === 'PIX' ? pricePix : priceCreditCard
-
-  const fallbackPrice = paymentMethod === 'PIX' ? priceCreditCard : pricePix
-
-  const price = selectedPrice ?? fallbackPrice
-
-  if (price === null) {
-    throw new AppError(
-      400,
-      'Produto sem preço disponível para essa forma de pagamento.',
-    )
-  }
-
-  return price.toNumber()
-}
 
 async function validateOrderItems(
   tx: Prisma.TransactionClient,
   items: CreateOrderInput['items'],
   paymentMethod: PaymentMethod,
+  fulfillmentType: CreateOrderInput['fulfillmentType'],
 ) {
   const productIds = [...new Set(items.map((item) => item.productId))]
 
@@ -60,7 +42,7 @@ async function validateOrderItems(
       throw new AppError(400, 'Produto não encontrado.')
     }
 
-    if (product.weightInGrams === null) {
+    if (fulfillmentType === 'DELIVERY' && product.weightInGrams === null) {
       throw new AppError(
         400,
         `O produto "${product.name}" não possui peso cadastrado.`,
@@ -110,16 +92,63 @@ function hashCheckoutToken(token: string): string {
   return createHash('sha256').update(token).digest('hex')
 }
 
+async function validateSelectedShippingQuote(data: CreateOrderInput) {
+  if (data.fulfillmentType === 'PICKUP') {
+    return { quote: null, shippingCostInCents: 0 }
+  }
+
+  const delivery = data.delivery
+  const selectedQuote = data.shippingQuote
+
+  if (!delivery || !selectedQuote) {
+    throw new AppError(400, 'Endereço e opção de frete são obrigatórios.')
+  }
+
+  const availableQuotes = await calculateShippingQuote({
+    zipCode: delivery.zipCode,
+    paymentMethod: data.paymentMethod,
+    items: data.items,
+  })
+  const quote = availableQuotes.find(
+    (availableQuote) => availableQuote.id === selectedQuote.serviceId,
+  )
+
+  if (!quote) {
+    throw new AppError(
+      409,
+      'A opção de frete não está mais disponível. Atualize a cotação.',
+    )
+  }
+
+  const shippingCostInCents = Math.round(Number(quote.price) * 100)
+  const selectedPriceInCents = Math.round(Number(selectedQuote.price) * 100)
+
+  if (
+    !Number.isSafeInteger(shippingCostInCents) ||
+    shippingCostInCents <= 0 ||
+    selectedPriceInCents !== shippingCostInCents
+  ) {
+    throw new AppError(
+      409,
+      'O valor do frete mudou. Atualize a cotação e selecione novamente.',
+    )
+  }
+
+  return { quote, shippingCostInCents }
+}
+
 export async function createOrder(
   data: CreateOrderInput,
   customer?: AuthenticatedCustomer,
 ) {
   const checkoutToken = customer ? null : generateCheckoutToken()
+  const shippingSelection = await validateSelectedShippingQuote(data)
   const order = await prisma.$transaction(async (tx) => {
     const validatedItems = await validateOrderItems(
       tx,
       data.items,
       data.paymentMethod,
+      data.fulfillmentType,
     )
 
     // Calcula os valores em centavos para evitar imprecisão decimal.
@@ -128,7 +157,7 @@ export async function createOrder(
       0,
     )
 
-    const shippingCostInCents = 0
+    const shippingCostInCents = shippingSelection.shippingCostInCents
     const totalValueInCents = subtotalInCents + shippingCostInCents
 
     const subtotal = (subtotalInCents / 100).toFixed(2)
@@ -150,6 +179,10 @@ export async function createOrder(
         subtotal,
         shippingCost,
         totalValue,
+        shippingServiceId: shippingSelection.quote?.id ?? null,
+        shippingServiceName: shippingSelection.quote?.name ?? null,
+        shippingCompany: shippingSelection.quote?.company ?? null,
+        shippingDeliveryTime: shippingSelection.quote?.deliveryTime ?? null,
 
         deliveryZipCode: data.delivery?.zipCode ?? null,
         deliveryStreet: data.delivery?.street ?? null,
@@ -252,6 +285,10 @@ const customerOrderSelection = {
   deliveryNeighborhood: true,
   deliveryCity: true,
   deliveryState: true,
+  shippingServiceId: true,
+  shippingServiceName: true,
+  shippingCompany: true,
+  shippingDeliveryTime: true,
   createdAt: true,
   items: {
     select: {

@@ -18,10 +18,19 @@ export const shippingQuoteSchema = z.object({
     .trim()
     .regex(/^\d{5}-?\d{3}$/, 'CEP inválido.'),
 
+  paymentMethod: z.enum(['PIX', 'CREDIT_CARD']),
   items: z.array(orderItemSchema).min(1),
 })
 
 export type ShippingQuoteInput = z.infer<typeof shippingQuoteSchema>
+
+const selectedShippingQuoteSchema = z.object({
+  serviceId: z.number().int().positive(),
+  price: z
+    .string()
+    .regex(/^\d+(?:\.\d{1,2})?$/)
+    .refine((price) => Number(price) > 0),
+})
 
 const deliverySchema = z.object({
   zipCode: z.string().trim().min(1).max(9),
@@ -43,6 +52,7 @@ export const createOrderSchema = z
     items: z.array(orderItemSchema).min(1),
 
     delivery: deliverySchema.nullable().optional(),
+    shippingQuote: selectedShippingQuoteSchema.nullable().optional(),
   })
   .superRefine((data, ctx) => {
     if (data.fulfillmentType === 'DELIVERY' && !data.delivery) {
@@ -53,11 +63,27 @@ export const createOrderSchema = z
       })
     }
 
+    if (data.fulfillmentType === 'DELIVERY' && !data.shippingQuote) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['shippingQuote'],
+        message: 'Selecione uma opção de frete.',
+      })
+    }
+
     if (data.fulfillmentType === 'PICKUP' && data.delivery) {
       ctx.addIssue({
         code: 'custom',
         path: ['delivery'],
         message: 'O endereço não deve ser informado para retirada.',
+      })
+    }
+
+    if (data.fulfillmentType === 'PICKUP' && data.shippingQuote) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['shippingQuote'],
+        message: 'O frete não deve ser informado para retirada.',
       })
     }
   })
