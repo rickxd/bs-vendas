@@ -5,6 +5,7 @@ import type { CardPaymentInput } from '../schemas/payment.schema.js'
 import { AppError } from '../utils/app-error.js'
 import { markCardPaymentAsApproved } from './card-payment-approval.js'
 import { getLatestCardPayment } from './card-payment-policy.js'
+import { createProductionEntryForOrder } from './production-entry.service.js'
 import {
   createRedeCardPayment,
   getRedeCardTransactionByReference,
@@ -223,15 +224,23 @@ export async function reconcileCardPayment(paymentId: string) {
       }
     }
 
-    await prisma.$transaction((tx) =>
-      markCardPaymentAsApproved(
+    await prisma.$transaction(async (tx) => {
+      await markCardPaymentAsApproved(
         tx,
         payment.id,
         payment.orderId,
         providerReference,
         authorization.tid,
-      ),
-    )
+      )
+      await createProductionEntryForOrder(tx, payment.orderId, async (productId) => {
+        await tx.$queryRaw`
+          SELECT "id"
+          FROM "Product"
+          WHERE "id" = ${productId}::uuid
+          FOR UPDATE
+        `
+      })
+    })
 
     return {
       paymentId: payment.id,

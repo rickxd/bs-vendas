@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { prisma } from '../../lib/prisma.js'
 import type { RedePixWebhookInput } from '../../schemas/rede-webhook.schema.js'
+import { createProductionEntryForOrder } from '../production-entry.service.js'
 import { getRedePixTransaction } from './rede-pix.service.js'
 
 export async function registerRedeWebhookEvent(data: RedePixWebhookInput) {
@@ -237,6 +238,17 @@ export async function markRedePixAsApproved(
         status: true,
       },
     })
+
+    if (order?.status === 'PAID') {
+      await createProductionEntryForOrder(tx, orderId, async (productId) => {
+        await tx.$queryRaw`
+          SELECT "id"
+          FROM "Product"
+          WHERE "id" = ${productId}::uuid
+          FOR UPDATE
+        `
+      })
+    }
 
     return {
       paymentApproved: true,
