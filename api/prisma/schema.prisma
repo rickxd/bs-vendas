@@ -20,6 +20,33 @@ enum OrderStatus {
   CANCELLED
 }
 
+enum ProductionStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum ProductionAllocationStatus {
+  AVAILABLE
+  RESERVED
+}
+
+enum ProductionUnitOrigin {
+  ORDER_DEMAND
+  SURPLUS
+}
+
+enum ProductionBatchStatus {
+  OPEN
+  CLOSED
+}
+
+enum ProductionHistoryAction {
+  CREATED
+  STATUS_CHANGED
+  ALLOCATION_CHANGED
+}
+
 enum PaymentMethod {
   PIX
   CREDIT_CARD
@@ -44,6 +71,11 @@ enum RedeWebhookStatus {
   PROCESSING
   PROCESSED
   FAILED
+}
+
+enum ProductionHistoryActor {
+  ADMIN
+  SYSTEM
 }
 
 model ProductCategory {
@@ -72,9 +104,9 @@ model Product {
   isActive        Boolean  @default(true)
   isAvailable     Boolean  @default(true)
 
-  category   ProductCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  orderItems OrderItem[]
-
+  category          ProductCategory   @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  orderItems        OrderItem[]
+  productionBatches ProductionBatch[]
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
@@ -158,9 +190,10 @@ model Order {
   deliveryCity         String? @db.VarChar(100)
   deliveryState        String? @db.Char(2)
 
-  customer Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  items    OrderItem[]
-  payments Payment[]
+  customer        Customer?             @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  items           OrderItem[]
+  payments        Payment[]
+  productionEntry ProductionOrderEntry?
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
@@ -179,6 +212,8 @@ model OrderItem {
   unitPrice   Decimal @db.Decimal(10, 2)
 
   selectedOption String? @db.VarChar(50)
+
+  productionUnits ProductionUnit[]
 
   order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
   product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
@@ -213,30 +248,29 @@ model RedeWebhookEvent {
   // Identificador original da notificação enviada pela Rede
   idempotencyKey String @unique @db.VarChar(255)
 
-  companyNumber  String @db.VarChar(50)
-  events     String[]
+  companyNumber String   @db.VarChar(50)
+  events        String[]
 
   // Identificador da transação na Rede (TID)
   transactionId String @db.VarChar(255)
 
-  txid        String? @db.VarChar(255)
-  endToEndId  String? @db.VarChar(255)
+  txid       String? @db.VarChar(255)
+  endToEndId String? @db.VarChar(255)
 
   // Payload original recebido
   payload Json
 
-  status       RedeWebhookStatus @default(PENDING)
-  attempts     Int               @default(0)
-  receivedAt   DateTime          @default(now()) @db.Timestamptz(3)
-  availableAt  DateTime          @db.Timestamptz(3)
-  processedAt  DateTime?         @db.Timestamptz(3)
-  lastError    String?           @db.Text
-  processingStartedAt DateTime? @db.Timestamptz(3)
+  status              RedeWebhookStatus @default(PENDING)
+  attempts            Int               @default(0)
+  receivedAt          DateTime          @default(now()) @db.Timestamptz(3)
+  availableAt         DateTime          @db.Timestamptz(3)
+  processedAt         DateTime?         @db.Timestamptz(3)
+  lastError           String?           @db.Text
+  processingStartedAt DateTime?         @db.Timestamptz(3)
 
   @@index([status, availableAt])
   @@index([transactionId])
 }
-
 
 model MelhorEnvioCredential {
   id           String   @id @default(uuid()) @db.Uuid
@@ -249,16 +283,17 @@ model MelhorEnvioCredential {
 }
 
 model Admin {
-  id           String   @id @default(uuid()) @db.Uuid
-  name         String   @db.VarChar(150)
-  email        String   @unique @db.VarChar(255)
-  passwordHash String   @db.VarChar(255)
-  isActive     Boolean  @default(true)
+  id           String  @id @default(uuid()) @db.Uuid
+  name         String  @db.VarChar(150)
+  email        String  @unique @db.VarChar(255)
+  passwordHash String  @db.VarChar(255)
+  isActive     Boolean @default(true)
 
   // Permissões individuais, preparadas para expansão futura.
   permissions String[] @default([])
 
-  sessions AdminSession[]
+  sessions          AdminSession[]
+  productionHistory ProductionHistory[]
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
@@ -276,4 +311,86 @@ model AdminSession {
 
   @@index([adminId])
   @@index([expiresAt])
+}
+
+model ProductionBatch {
+  id             String                @id @default(uuid()) @db.Uuid
+  productId      String                @db.Uuid
+  productName    String                @db.VarChar(150)
+  selectedOption String?               @db.VarChar(50)
+  status         ProductionBatchStatus @default(OPEN)
+
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @db.Timestamptz(3)
+  closedAt  DateTime? @db.Timestamptz(3)
+
+  product Product          @relation(fields: [productId], references: [id], onDelete: Restrict)
+  units   ProductionUnit[]
+
+  @@index([productId, selectedOption])
+  @@index([status])
+}
+
+model ProductionUnit {
+  id                String  @id @default(uuid()) @db.Uuid
+  productionBatchId String  @db.Uuid
+  orderItemId       String? @db.Uuid
+
+  productName    String  @db.VarChar(150)
+  selectedOption String? @db.VarChar(50)
+
+  origin           ProductionUnitOrigin
+  status           ProductionStatus           @default(PENDING)
+  allocationStatus ProductionAllocationStatus @default(RESERVED)
+
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+  completedAt DateTime? @db.Timestamptz(3)
+
+  productionBatch ProductionBatch     @relation(fields: [productionBatchId], references: [id], onDelete: Restrict)
+  orderItem       OrderItem?          @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+  history         ProductionHistory[]
+
+  @@index([productionBatchId])
+  @@index([orderItemId])
+  @@index([status])
+  @@index([allocationStatus])
+  @@index([origin])
+}
+
+model ProductionHistory {
+  id               String                 @id @default(uuid()) @db.Uuid
+  productionUnitId String                 @db.Uuid
+  actor            ProductionHistoryActor
+  adminId          String?                @db.Uuid
+
+  action ProductionHistoryAction
+
+  previousStatus ProductionStatus?
+  newStatus      ProductionStatus?
+
+  previousAllocationStatus ProductionAllocationStatus?
+  newAllocationStatus      ProductionAllocationStatus?
+
+  previousOrderItemId String? @db.Uuid
+  newOrderItemId      String? @db.Uuid
+
+  reason    String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  productionUnit ProductionUnit @relation(fields: [productionUnitId], references: [id], onDelete: Restrict)
+  admin          Admin?         @relation(fields: [adminId], references: [id], onDelete: Restrict)
+
+  @@index([productionUnitId, createdAt])
+  @@index([adminId])
+  @@index([action])
+}
+
+model ProductionOrderEntry {
+  id      String @id @default(uuid()) @db.Uuid
+  orderId String @unique @db.Uuid
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
 }

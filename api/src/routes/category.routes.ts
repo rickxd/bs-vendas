@@ -6,6 +6,7 @@ import {
   postCategory,
   putCategory,
 } from '../controllers/category.controller.js'
+import { requireAdminAuth } from '../middlewares/admin-auth.js'
 
 const categoryRoutes = Router()
 
@@ -15,8 +16,9 @@ const categoryRoutes = Router()
 
 categoryRoutes.get('/', getCategories)
 categoryRoutes.get('/:id', getCategoryById)
-categoryRoutes.post('/', postCategory)
-categoryRoutes.put('/:id', putCategory)
-categoryRoutes.patch('/:id/disable', patchCategoryDisable)
+
+categoryRoutes.post('/', requireAdminAuth, postCategory)
+categoryRoutes.put('/:id', requireAdminAuth, putCategory)
+categoryRoutes.patch('/:id/disable', requireAdminAuth, patchCategoryDisable)
 
 export default categoryRoutes
