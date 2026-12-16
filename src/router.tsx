@@ -8,8 +8,34 @@ import {
 import { CatalogPageRoute } from './components/Layout/CatalogPageRoute'
 import { RootLayout } from './components/Layout/RootLayout'
 import { StoreHomeRoute } from './components/Layout/StoreHomeRoute'
+import { AdminGuard } from './admin/components/AdminGuard'
+import { AdminLoginPage } from './admin/pages/AdminLoginPage'
+import { ProductionBatchPage } from './admin/pages/ProductionBatchPage'
+import { ProductionPage } from './admin/pages/ProductionPage'
 
 export const router = createBrowserRouter([
+  {
+    path: '/admin/login',
+    element: <AdminLoginPage />,
+  },
+  {
+    path: '/admin',
+    element: <AdminGuard />,
+    children: [
+      {
+        index: true,
+        element: <ProductionPage />,
+      },
+      {
+        path: 'producao',
+        element: <ProductionPage />,
+      },
+      {
+        path: 'producao/:batchId',
+        element: <ProductionBatchPage />,
+      },
+    ],
+  },
   {
     element: <RootLayout />,
     children: [

@@ -21,16 +21,28 @@ interface ProductionUnitData {
   updatedAt: Date
 }
 
-interface ProductionHistoryData {
-  id: string
-  productionUnitId: string
-  actor: 'SYSTEM'
-  adminId: null
-  action: 'CREATED'
-  newStatus: 'PENDING'
-  newAllocationStatus: 'RESERVED'
-  newOrderItemId: string
-}
+type ProductionHistoryData =
+  | {
+      id: string
+      productionUnitId: string
+      actor: 'SYSTEM'
+      adminId: null
+      action: 'CREATED'
+      newStatus: 'PENDING'
+      newAllocationStatus: 'RESERVED'
+      newOrderItemId: string
+    }
+  | {
+      id: string
+      productionUnitId: string
+      actor: 'SYSTEM'
+      adminId: null
+      action: 'ALLOCATION_CHANGED'
+      previousAllocationStatus: 'AVAILABLE'
+      newAllocationStatus: 'RESERVED'
+      previousOrderItemId: null
+      newOrderItemId: string
+    }
 
 export interface ProductionEntryTransaction {
   productionOrderEntry: {
@@ -71,12 +83,64 @@ export interface ProductionEntryTransaction {
   }
   productionUnit: {
     createMany(args: { data: ProductionUnitData[] }): Promise<{ count: number }>
+
+    findMany(args: {
+      where: {
+        productionBatch: {
+          productId: string
+          selectedOption: string | null
+        }
+        allocationStatus: 'AVAILABLE'
+        orderItemId: null
+      }
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }]
+      take: number
+      select: { id: true }
+    }): Promise<{ id: string }[]>
+
+    updateMany(args: {
+      where: {
+        id: { in: string[] }
+        allocationStatus: 'AVAILABLE'
+        orderItemId: null
+      }
+      data: {
+        allocationStatus: 'RESERVED'
+        orderItemId: string
+      }
+    }): Promise<{ count: number }>
   }
   productionHistory: {
     createMany(args: {
       data: ProductionHistoryData[]
     }): Promise<{ count: number }>
   }
+
+  $queryRaw: <T = unknown>(
+    query: TemplateStringsArray,
+    ...values: unknown[]
+  ) => Promise<T>
+}
+
+async function lockAvailableProductionUnits(
+  tx: ProductionEntryTransaction,
+  productId: string,
+  selectedOption: string | null,
+  quantity: number,
+): Promise<void> {
+  await tx.$queryRaw`
+    SELECT pu."id"
+    FROM "ProductionUnit" pu
+    INNER JOIN "ProductionBatch" pb
+      ON pb."id" = pu."productionBatchId"
+    WHERE pb."productId" = ${productId}::uuid
+      AND pb."selectedOption" IS NOT DISTINCT FROM ${selectedOption}
+      AND pu."allocationStatus" = 'AVAILABLE'
+      AND pu."orderItemId" IS NULL
+    ORDER BY pu."createdAt" ASC, pu."id" ASC
+    LIMIT ${quantity}
+    FOR UPDATE OF pu
+  `
 }
 
 export async function createProductionEntryForOrder(
@@ -125,7 +189,8 @@ export async function createProductionEntryForOrder(
   >()
 
   for (const item of items) {
-    const key = JSON.stringify([item.productId, item.selectedOption])
+    const selectedOption = item.selectedOption?.trim() || null
+    const key = JSON.stringify([item.productId, selectedOption])
     const group = groups.get(key)
 
     if (group) {
@@ -134,7 +199,7 @@ export async function createProductionEntryForOrder(
       groups.set(key, {
         productId: item.productId,
         productName: item.productName,
-        selectedOption: item.selectedOption,
+        selectedOption: selectedOption,
         items: [item],
       })
     }
@@ -177,7 +242,66 @@ export async function createProductionEntryForOrder(
       }))
 
     for (const item of group.items) {
-      for (let index = 0; index < item.quantity; index += 1) {
+      await lockAvailableProductionUnits(
+        tx,
+        group.productId,
+        group.selectedOption,
+        item.quantity,
+      )
+      const availableUnits = await tx.productionUnit.findMany({
+        where: {
+          productionBatch: {
+            productId: group.productId,
+            selectedOption: group.selectedOption,
+          },
+          allocationStatus: 'AVAILABLE',
+          orderItemId: null,
+        },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: item.quantity,
+        select: { id: true },
+      })
+
+      if (availableUnits.length > 0) {
+        const unitIds = availableUnits.map((unit) => unit.id)
+
+        const reservation = await tx.productionUnit.updateMany({
+          where: {
+            id: { in: unitIds },
+            allocationStatus: 'AVAILABLE',
+            orderItemId: null,
+          },
+          data: {
+            allocationStatus: 'RESERVED',
+            orderItemId: item.id,
+          },
+        })
+
+        if (reservation.count !== unitIds.length) {
+          throw new AppError(
+            409,
+            'Não foi possível reservar todas as unidades excedentes.',
+          )
+        }
+
+        for (const unit of availableUnits) {
+          history.push({
+            id: randomUUID(),
+            productionUnitId: unit.id,
+            actor: 'SYSTEM',
+            adminId: null,
+            action: 'ALLOCATION_CHANGED',
+            previousAllocationStatus: 'AVAILABLE',
+            newAllocationStatus: 'RESERVED',
+            previousOrderItemId: null,
+            newOrderItemId: item.id,
+          })
+        }
+      }
+
+      const remainingQuantity = item.quantity - availableUnits.length
+
+      for (let index = 0; index < remainingQuantity; index += 1) {
         const unitId = randomUUID()
 
         units.push({
@@ -185,7 +309,7 @@ export async function createProductionEntryForOrder(
           productionBatchId: batch.id,
           orderItemId: item.id,
           productName: item.productName,
-          selectedOption: item.selectedOption,
+          selectedOption: group.selectedOption,
           origin: 'ORDER_DEMAND',
           status: 'PENDING',
           allocationStatus: 'RESERVED',
@@ -205,8 +329,13 @@ export async function createProductionEntryForOrder(
     }
   }
 
-  await tx.productionUnit.createMany({ data: units })
-  await tx.productionHistory.createMany({ data: history })
+  if (units.length > 0) {
+    await tx.productionUnit.createMany({ data: units })
+  }
+
+  if (history.length > 0) {
+    await tx.productionHistory.createMany({ data: history })
+  }
 
   return true
 }
