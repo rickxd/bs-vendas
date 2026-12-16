@@ -12,6 +12,8 @@ import { AdminGuard } from './admin/components/AdminGuard'
 import { AdminLoginPage } from './admin/pages/AdminLoginPage'
 import { ProductionBatchPage } from './admin/pages/ProductionBatchPage'
 import { ProductionPage } from './admin/pages/ProductionPage'
+import { AdminOrdersPage } from './admin/pages/AdminOrdersPage'
+import { AdminOrderPage } from './admin/pages/AdminOrderPage'
 
 export const router = createBrowserRouter([
   {
@@ -33,6 +35,14 @@ export const router = createBrowserRouter([
       {
         path: 'producao/:batchId',
         element: <ProductionBatchPage />,
+      },
+      {
+        path: 'pedidos',
+        element: <AdminOrdersPage />,
+      },
+      {
+        path: 'pedidos/:orderId',
+        element: <AdminOrderPage />,
       },
     ],
   },

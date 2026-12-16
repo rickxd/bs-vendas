@@ -1,4 +1,4 @@
-import { Boxes, LogOut } from 'lucide-react'
+import { Boxes, ClipboardList, LogOut } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useAdminAuth } from '../context/useAdminAuth'
@@ -63,6 +63,15 @@ export function AdminShell({ children }: { children: ReactNode }) {
           >
             <Boxes size={18} aria-hidden="true" />
             Produção
+          </NavLink>
+          <NavLink
+            className={({ isActive }) =>
+              `admin-nav-link${isActive ? ' is-active' : ''}`
+            }
+            to="/admin/pedidos"
+          >
+            <ClipboardList size={18} aria-hidden="true" />
+            Pedidos
           </NavLink>
         </aside>
         <main className="admin-main">

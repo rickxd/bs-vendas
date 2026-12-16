@@ -78,6 +78,14 @@ enum ProductionHistoryActor {
   SYSTEM
 }
 
+enum OrderHistoryAction {
+  STATUS_CHANGED
+}
+
+enum OrderHistoryActor {
+  ADMIN
+}
+
 model ProductCategory {
   id          String  @id @default(uuid()) @db.Uuid
   name        String  @unique @db.VarChar(100)
@@ -194,12 +202,14 @@ model Order {
   items           OrderItem[]
   payments        Payment[]
   productionEntry ProductionOrderEntry?
+  adminHistory    OrderHistory[]
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
   @@index([customerId])
   @@index([status])
+  @@index([status, createdAt])
 }
 
 model OrderItem {
@@ -294,6 +304,7 @@ model Admin {
 
   sessions          AdminSession[]
   productionHistory ProductionHistory[]
+  orderHistory      OrderHistory[]
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
@@ -393,4 +404,22 @@ model ProductionOrderEntry {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+}
+
+model OrderHistory {
+  id             String             @id @default(uuid()) @db.Uuid
+  orderId        String             @db.Uuid
+  adminId        String             @db.Uuid
+  actor          OrderHistoryActor  @default(ADMIN)
+  action         OrderHistoryAction @default(STATUS_CHANGED)
+  previousStatus OrderStatus
+  newStatus      OrderStatus
+  reason         String?            @db.VarChar(500)
+  createdAt      DateTime           @default(now()) @db.Timestamptz(3)
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  admin Admin @relation(fields: [adminId], references: [id], onDelete: Restrict)
+
+  @@index([orderId, createdAt])
+  @@index([adminId])
 }

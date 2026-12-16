@@ -10,7 +10,8 @@
     "start": "node dist/server.js",
     "worker:dev": "tsx watch src/workers/rede-webhook.worker.ts",
     "worker:start": "node dist/workers/rede-webhook.worker.js",
-    "admin:create": "tsx scripts/create-admin.ts"
+    "admin:create": "tsx scripts/create-admin.ts",
+    "production:backfill": "tsx scripts/backfill-production.ts"
   },
   "keywords": [],
   "author": "",
