@@ -1,7 +1,7 @@
 import { prisma } from '../lib/prisma.js'
 import type { ShippingQuoteInput } from '../schemas/order.schema.js'
 import { AppError } from '../utils/app-error.js'
-import { getAvailableShippingQuotes } from './melhor-envio-shipping.service.js'
+import { getCorreiosPrices } from './correios/correios-price.service.js'
 import { getEffectivePrice } from './product-pricing.service.js'
 
 export async function calculateShippingQuote(data: ShippingQuoteInput) {
@@ -66,9 +66,7 @@ export async function calculateShippingQuote(data: ShippingQuoteInput) {
 
   const insuranceValue = insuranceValueInCents / 100
 
-  const packagingWeight = Number(
-    process.env.MELHOR_ENVIO_PACKAGING_WEIGHT_GRAMS,
-  )
+  const packagingWeight = Number(process.env.CORREIOS_PACKAGING_WEIGHT_GRAMS)
 
   if (!Number.isSafeInteger(packagingWeight) || packagingWeight <= 0) {
     throw new AppError(500, 'Peso da embalagem não configurado corretamente.')
@@ -80,25 +78,41 @@ export async function calculateShippingQuote(data: ShippingQuoteInput) {
       0,
     ) + packagingWeight
 
-  const fromPostalCode = process.env.MELHOR_ENVIO_FROM_POSTAL_CODE
+  const fromPostalCode = process.env.CORREIOS_FROM_POSTAL_CODE
 
   if (!fromPostalCode) {
     throw new AppError(500, 'CEP de origem não configurado.')
   }
 
-  const quotes = await getAvailableShippingQuotes({
-    fromPostalCode,
-    toPostalCode: data.zipCode,
+  const lengthInCm = Number(process.env.CORREIOS_PACKAGE_LENGTH_CM)
+  const widthInCm = Number(process.env.CORREIOS_PACKAGE_WIDTH_CM)
+  const heightInCm = Number(process.env.CORREIOS_PACKAGE_HEIGHT_CM)
+
+  if (
+    ![lengthInCm, widthInCm, heightInCm].every(
+      (dimension) => Number.isFinite(dimension) && dimension > 0,
+    )
+  ) {
+    throw new AppError(
+      500,
+      'Dimensões da embalagem não configuradas corretamente.',
+    )
+  }
+
+  const quotes = await getCorreiosPrices({
+    originPostalCode: fromPostalCode,
+    destinationPostalCode: data.zipCode,
     weightInGrams,
     insuranceValue,
+    lengthInCm,
+    widthInCm,
+    heightInCm,
   })
 
   return quotes.map((quote) => ({
-    id: quote.id,
+    code: quote.code,
     name: quote.name,
-    company: quote.company.name,
+    company: 'Correios',
     price: quote.price,
-    deliveryTime: quote.delivery_time,
-    deliveryRange: quote.delivery_range,
   }))
 }
