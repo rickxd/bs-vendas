@@ -78,10 +78,17 @@ export async function calculateShippingQuote(data: ShippingQuoteInput) {
       0,
     ) + packagingWeight
 
+  if (!Number.isSafeInteger(weightInGrams) || weightInGrams <= 0) {
+    throw new AppError(400, 'Peso total da encomenda inválido.')
+  }
   const fromPostalCode = process.env.CORREIOS_FROM_POSTAL_CODE
 
   if (!fromPostalCode) {
     throw new AppError(500, 'CEP de origem não configurado.')
+  }
+
+  if (!/^\d{8}$/.test(fromPostalCode.replace(/\D/g, ''))) {
+    throw new AppError(500, 'CEP de origem inválido.')
   }
 
   const lengthInCm = Number(process.env.CORREIOS_PACKAGE_LENGTH_CM)

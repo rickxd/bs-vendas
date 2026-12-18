@@ -77,7 +77,7 @@ export async function getCorreiosPrices(
       comprimento: String(input.lengthInCm),
       largura: String(input.widthInCm),
       altura: String(input.heightInCm),
-      vlDeclarado: input.insuranceValue.toFixed(2),
+      vlDeclarado: input.insuranceValue.toFixed(2).replace('.', ','),
     }),
   )
 

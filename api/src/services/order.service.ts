@@ -110,7 +110,7 @@ async function validateSelectedShippingQuote(data: CreateOrderInput) {
     items: data.items,
   })
   const quote = availableQuotes.find(
-    (availableQuote) => availableQuote.id === selectedQuote.serviceId,
+    (availableQuote) => availableQuote.code === selectedQuote.serviceCode,
   )
 
   if (!quote) {
@@ -179,10 +179,11 @@ export async function createOrder(
         subtotal,
         shippingCost,
         totalValue,
-        shippingServiceId: shippingSelection.quote?.id ?? null,
+        shippingServiceCode: shippingSelection.quote?.code ?? null,
         shippingServiceName: shippingSelection.quote?.name ?? null,
         shippingCompany: shippingSelection.quote?.company ?? null,
-        shippingDeliveryTime: shippingSelection.quote?.deliveryTime ?? null,
+        // shippingDeliveryTime: shippingSelection.quote?.deliveryTime ?? null,
+        shippingDeliveryTime: null,
 
         deliveryZipCode: data.delivery?.zipCode ?? null,
         deliveryStreet: data.delivery?.street ?? null,
@@ -285,7 +286,7 @@ const customerOrderSelection = {
   deliveryNeighborhood: true,
   deliveryCity: true,
   deliveryState: true,
-  shippingServiceId: true,
+  shippingServiceCode: true,
   shippingServiceName: true,
   shippingCompany: true,
   shippingDeliveryTime: true,

@@ -1,6 +1,13 @@
 interface CorreiosTokenResponse {
-  token: string
+  ambiente: string
+  id: string
+  ip: string
+  perfil: string
+  cnpj: string
+  emissao: string
   expiraEm: string
+  zoneOffset: string
+  token: string
 }
 
 interface CachedToken {
@@ -35,42 +42,34 @@ export async function getCorreiosToken(): Promise<string> {
 
 async function requestCorreiosToken(): Promise<string> {
   const baseUrl = process.env.CORREIOS_BASE_URL
-  const contractNumber = process.env.CORREIOS_CONTRACT_NUMBER
-  const drValue = process.env.CORREIOS_DR
+  const username = process.env.CORREIOS_USERNAME
+  const accessCode = process.env.CORREIOS_ACCESS_CODE
 
-  if (!baseUrl || !contractNumber || !drValue) {
+  if (!baseUrl || !username || !accessCode) {
     throw new Error('Configurações de autenticação dos Correios ausentes.')
   }
 
-  const dr = Number(drValue)
-
-  if (!Number.isInteger(dr) || dr <= 0) {
-    throw new Error('CORREIOS_DR inválido.')
-  }
-
-  const response = await fetch(
-    `${baseUrl.replace(/\/$/, '')}/v1/autentica/contrato`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        numero: contractNumber,
-        dr,
-      }),
-    },
+  const credentials = Buffer.from(`${username}:${accessCode}`).toString(
+    'base64',
   )
 
+  const response = await fetch(`${baseUrl}/token/v1/autentica`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Basic ${credentials}`,
+    },
+  })
+
   if (!response.ok) {
+    const errorBody = await response.text()
     throw new Error(
-      `Falha na autenticação dos Correios: HTTP ${response.status}.`,
+      `Falha na autenticação dos Correios: HTTP ${response.status}. Resposta: ${errorBody}`,
     )
   }
 
   const data = (await response.json()) as CorreiosTokenResponse
 
-  if (!data.token || !data.expiraEm) {
+  if (!data.token || !data.expiraEm || !data.zoneOffset) {
     throw new Error('Resposta de autenticação dos Correios inválida.')
   }
 
@@ -86,4 +85,10 @@ async function requestCorreiosToken(): Promise<string> {
   }
 
   return data.token
+}
+
+export function invalidateCorreiosToken(token: string): void {
+  if (cachedToken?.value === token) {
+    cachedToken = null
+  }
 }

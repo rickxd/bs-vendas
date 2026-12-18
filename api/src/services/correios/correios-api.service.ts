@@ -1,8 +1,28 @@
-import { getCorreiosToken } from './correios-token.service.js'
+import {
+  getCorreiosToken,
+  invalidateCorreiosToken,
+} from './correios-token.service.js'
 
 interface CorreiosRequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
   body?: unknown
+}
+
+async function executeRequest(
+  url: string,
+  token: string,
+  method: string,
+  body: unknown,
+): Promise<Response> {
+  return fetch(url, {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    signal: AbortSignal.timeout(30_000),
+  })
 }
 
 export async function correiosRequest<T>(
@@ -15,26 +35,37 @@ export async function correiosRequest<T>(
     throw new Error('CORREIOS_BASE_URL não configurada.')
   }
 
-  const token = await getCorreiosToken()
+  const normalizedBaseUrl = baseUrl.replace(/\/+$/, '')
+  const normalizedEndpoint = endpoint.startsWith('/')
+    ? endpoint
+    : `/${endpoint}`
 
+  const url = `${normalizedBaseUrl}${normalizedEndpoint}`
   const { method = 'GET', body } = options
 
-  const response = await fetch(`${baseUrl.replace(/\/$/, '')}${endpoint}`, {
-    method,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-  })
+  let token = await getCorreiosToken()
+  let response = await executeRequest(url, token, method, body)
 
-  if (!response.ok) {
-    const errorBody = await response.text()
+  if (response.status === 401) {
+    invalidateCorreiosToken(token)
 
-    throw new Error(
-      `Erro na API dos Correios (${response.status}): ${errorBody}`,
-    )
+    token = await getCorreiosToken()
+    response = await executeRequest(url, token, method, body)
   }
 
-  return (await response.json()) as T
+  const responseBody = await response.text()
+
+  if (!response.ok) {
+    throw new Error(`Erro na API dos Correios (${response.status}).`)
+  }
+
+  if (!responseBody) {
+    return undefined as T
+  }
+
+  try {
+    return JSON.parse(responseBody) as T
+  } catch {
+    throw new Error('Resposta inválida da API dos Correios.')
+  }
 }

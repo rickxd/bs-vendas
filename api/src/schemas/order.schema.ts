@@ -25,7 +25,10 @@ export const shippingQuoteSchema = z.object({
 export type ShippingQuoteInput = z.infer<typeof shippingQuoteSchema>
 
 const selectedShippingQuoteSchema = z.object({
-  serviceCode: z.string().regex(/^\d{5}$/, 'Código de serviço inválido.'),
+  serviceCode: z
+    .string()
+    .trim()
+    .regex(/^\d{5}$/, 'Código de serviço inválido.'),
   price: z
     .string()
     .regex(/^\d+(?:\.\d{1,2})?$/)
@@ -33,7 +36,10 @@ const selectedShippingQuoteSchema = z.object({
 })
 
 const deliverySchema = z.object({
-  zipCode: z.string().trim().min(1).max(9),
+  zipCode: z
+    .string()
+    .trim()
+    .regex(/^\d{5}-?\d{3}$/, 'CEP inválido.'),
   street: z.string().trim().min(1).max(150),
   number: z.string().trim().min(1).max(20),
   complement: z.string().trim().max(100).nullable().optional(),
