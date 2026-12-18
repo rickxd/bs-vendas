@@ -145,7 +145,7 @@ model Order {
   subtotal             Decimal @db.Decimal(10, 2)
   shippingCost         Decimal @default(0) @db.Decimal(10, 2)
   totalValue           Decimal @db.Decimal(10, 2)
-  shippingServiceId    Int?
+  shippingServiceCode  String? @db.VarChar(5)
   shippingServiceName  String? @db.VarChar(100)
   shippingCompany      String? @db.VarChar(100)
   shippingDeliveryTime Int?

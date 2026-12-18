@@ -25,7 +25,7 @@ export const shippingQuoteSchema = z.object({
 export type ShippingQuoteInput = z.infer<typeof shippingQuoteSchema>
 
 const selectedShippingQuoteSchema = z.object({
-  serviceId: z.number().int().positive(),
+  serviceCode: z.string().regex(/^\d{5}$/, 'Código de serviço inválido.'),
   price: z
     .string()
     .regex(/^\d+(?:\.\d{1,2})?$/)
