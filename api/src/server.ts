@@ -10,6 +10,9 @@ import orderRoutes from './routes/order.routes.js'
 import productRoutes from './routes/product.routes.js'
 import redeWebhookRoutes from './routes/rede-webhook.routes.js'
 import { getFrontendOrigin } from './utils/security-config.js'
+import adminAuthRoutes from './routes/admin-auth.routes.js'
+import productionBatchRoutes from './routes/production-batch.routes.js'
+import adminOrderRoutes from './routes/admin-order.routes.js'
 
 const app = express()
 const PORT = 3000
@@ -55,6 +58,9 @@ app.use('/account/addresses', customerAddressRoutes)
 app.use('/orders', orderRoutes)
 app.use('/webhooks/rede', redeWebhookRoutes)
 app.use('/integrations/melhor-envio', melhorEnvioRoutes)
+app.use('/admin/auth', adminAuthRoutes)
+app.use('/admin/production', productionBatchRoutes)
+app.use('/admin/orders', adminOrderRoutes)
 app.use(errorHandler)
 
 app.listen(PORT, () => {

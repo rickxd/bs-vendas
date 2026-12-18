@@ -1,3 +1,4 @@
+import type { AuthenticatedAdmin } from '../services/admin-auth.service.js'
 declare global {
   namespace Express {
     interface Request {
@@ -7,6 +8,7 @@ declare global {
         email: string
         phone: string
       }
+      admin?: AuthenticatedAdmin
     }
   }
 }

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { prisma } from '../../lib/prisma.js'
 import type { RedePixWebhookInput } from '../../schemas/rede-webhook.schema.js'
+import { createProductionEntryForOrder } from '../production-entry.service.js'
 import { getRedePixTransaction } from './rede-pix.service.js'
 
 export async function registerRedeWebhookEvent(data: RedePixWebhookInput) {
@@ -209,13 +210,29 @@ export async function markRedePixAsApproved(
 
     if (paymentUpdate.count === 0) {
       const currentPayment = await tx.payment.findUnique({
-        where: {
-          id: paymentId,
-        },
+        where: { id: paymentId },
+        select: { status: true },
       })
 
       if (currentPayment?.status !== 'APPROVED') {
         throw new Error('O pagamento não está pendente nem aprovado.')
+      }
+
+      const currentOrder = await tx.order.findUnique({
+        where: { id: orderId },
+        select: { status: true },
+      })
+
+      if (currentOrder?.status !== 'PAID') {
+        throw new Error(
+          'O pagamento está aprovado, mas o pedido não está pago.',
+        )
+      }
+
+      return {
+        paymentApproved: true,
+        orderUpdated: false,
+        orderStatus: 'PAID',
       }
     }
 
@@ -229,19 +246,23 @@ export async function markRedePixAsApproved(
       },
     })
 
-    const order = await tx.order.findUnique({
-      where: {
-        id: orderId,
-      },
-      select: {
-        status: true,
-      },
+    if (orderUpdate.count !== 1) {
+      throw new Error('Não foi possível confirmar o estado do pedido.')
+    }
+
+    await createProductionEntryForOrder(tx, orderId, async (productId) => {
+      await tx.$queryRaw`
+        SELECT "id"
+        FROM "Product"
+        WHERE "id" = ${productId}::uuid
+        FOR UPDATE
+      `
     })
 
     return {
       paymentApproved: true,
-      orderUpdated: orderUpdate.count > 0,
-      orderStatus: order?.status ?? null,
+      orderUpdated: true,
+      orderStatus: 'PAID',
     }
   })
 }
